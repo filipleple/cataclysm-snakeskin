@@ -14,6 +14,7 @@ Monster::Monster()
   angry = false;
   has_post = false;
   asleep = false;
+  shots_fired = 0;
   bed_tries = 0;
   awake_until = 0;
   current_hp = 0;
@@ -32,6 +33,7 @@ Monster::Monster(std::string name)
   angry = false;
   has_post = false;
   asleep = false;
+  shots_fired = 0;
   bed_tries = 0;
   awake_until = 0;
   current_hp = 0;
@@ -51,6 +53,7 @@ Monster::Monster(Monster_type* newtype)
   angry = false;
   has_post = false;
   asleep = false;
+  shots_fired = 0;
   bed_tries = 0;
   awake_until = 0;
   current_hp = 0;
@@ -80,6 +83,7 @@ void Monster::set_type(Monster_type* newtype)
   angry = false;
   has_post = false;
   asleep = false;
+  shots_fired = 0;
   bed_tries = 0;
   awake_until = 0;
   type = newtype;
@@ -177,6 +181,18 @@ void Monster::die()
 // lands where they fell: clothes, tools, food, weapons and ammo, money.
 namespace {
 struct Loot { const char* name; int pct; };
+int DROP_FIRED = -1;     // the dead one's rounds used; -1: not armed
+
+// The everyday round an islander's gun takes
+const char* npc_ammo_for(const std::string &gun)
+{
+  if (gun == "FN FAL") return "7.62 NATO";
+  if (gun == "Ruger Mini-14") return "5.56 NATO";
+  if (gun == "Remington 870" || gun == "2-barreled shotgun") return "00 shot";
+  if (gun == "Ruger 10/22") return ".22 LR";
+  return NULL;
+}
+
 void drop_from(const Loot* table, int n, Tripoint pos)
 {
   for (int i = 0; i < n; i++) {
@@ -189,6 +205,29 @@ void drop_from(const Loot* table, int n, Tripoint pos)
     if (!good && (!gun || rng(1, 100) > 75)) continue;
     Item it(t);
     if (gun) it.wear = good ? (one_in(5) ? 1 : 0) : rng(2, 4);
+// Snakeskin: what's left of their ammo - a full magazine and one or two spare
+// to begin with, less every round they fired at you; whatever's left goes in
+// the gun first, the rest in a box beside it
+    if (gun && DROP_FIRED >= 0) {
+      const char* an = npc_ammo_for(t->name);
+      Item_type* at = an ? ITEM_TYPES.lookup_name(an) : NULL;
+      if (at) {
+        int cap = std::max(1, (int)static_cast<Item_type_launcher*>(t)->capacity);
+        int left = std::max(0, (int)(cap * rng(2, 3)) - DROP_FIRED);
+        int loaded = std::min(cap, left);
+        if (left > cap && DROP_FIRED % cap != 0) loaded = cap - DROP_FIRED % cap;
+        if (loaded > 0) {
+          it.ammo = at;
+          it.charges = loaded;
+        }
+        if (left - loaded > 0) {
+          Item box(at);
+          box.charges = left - loaded;
+          GAME.map->add_item(box, pos.x, pos.y, pos.z);
+        }
+      }
+      DROP_FIRED = -1;                     // one gun's worth
+    }
     it.prep_for_generation();
     if (GAME.loot_into_ship >= 0 && GAME.ships.count(GAME.loot_into_ship)) {
       GAME.ships[GAME.loot_into_ship].hold.push_back(it);
@@ -209,6 +248,7 @@ void drop_one(const char* const* names, int n, int pct, Tripoint pos)
 void Monster::drop_loot()
 {
   if (!type) return;
+  DROP_FIRED = shots_fired;
   std::string n = type->name;
   const char* shirts[] = { "t shirt", "dress shirt", "tank top", "wool sweater" };
   const char* shoes[] = { "sneakers", "boots", "oxfords" };
@@ -271,19 +311,19 @@ void Monster::drop_loot()
     drop_one(tools, 9, 50, pos);
     drop_one(food, 6, 40, pos);
   } else if (n == "guard") {
-    const Loot l[] = { { "Ruger Mini-14", 35 }, { "5.56 NATO", 50 },
+    const Loot l[] = { { "Ruger Mini-14", 35 },
                        { "baton", 50 }, { "boots", 70 }, { "cargo pants", 50 },
                        { "jean jacket", 40 }, { "bandages", 40 }, { "water", 40 },
                        { "cap", 30 }, { "ballistic vest", 6 }, { "combat helmet", 5 } };
     drop_from(l, sizeof(l) / sizeof(l[0]), pos);
   } else if (n == "militiaman") {
-    const Loot l[] = { { "Remington 870", 18 }, { "2-barreled shotgun", 15 }, { "00 shot", 50 },
+    const Loot l[] = { { "Remington 870", 18 }, { "2-barreled shotgun", 15 },
                        { "jeans", 60 }, { "work gloves", 25 }, { "boots", 50 },
                        { "jean jacket", 30 }, { "wool hat", 20 }, { "bandages", 25 } };
     drop_from(l, sizeof(l) / sizeof(l[0]), pos);
   } else if (n == "veteran guard") {
-    const Loot l[] = { { "FN FAL", 22 }, { "Ruger Mini-14", 25 }, { "7.62 NATO", 50 }, { "7.62 NATO AP", 12 },
-                       { "5.56 NATO", 30 }, { "baton", 40 }, { "combat boots", 30 },
+    const Loot l[] = { { "FN FAL", 22 }, { "Ruger Mini-14", 25 }, { "7.62 NATO AP", 12 },
+                       { "baton", 40 }, { "combat boots", 30 },
                        { "combat trousers", 25 }, { "ballistic vest", 25 },
                        { "combat helmet", 18 }, { "tactical gloves", 15 }, { "bandages", 50 },
                        { "first aid kit", 10 } };
@@ -296,7 +336,7 @@ void Monster::drop_loot()
                        { "bundle of money", 30 }, { "bandages", 20 } };
     drop_from(l, sizeof(l) / sizeof(l[0]), pos);
     if (n == "bandit rifleman") {
-      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO", 50 }, { "7.62 NATO incendiary", 10 }, { "plate carrier", 3 },
+      const Loot r[] = { { "FN FAL", 25 }, { "7.62 NATO incendiary", 10 }, { "plate carrier", 3 },
                          { "combat boots", 8 } };
       drop_from(r, sizeof(r) / sizeof(r[0]), pos);
     }
@@ -617,6 +657,9 @@ void Monster::take_turn()
     }
     if (!(best == pos)) {
       move_to(GAME.map, best);
+    } else if (smash_at.x >= 0 && opens_doors() &&
+               GAME.map->apply_signal("open", smash_at, this)) {
+      pause();                     // Snakeskin: people try the handle first
     } else if (smash_at.x >= 0) {
       smash(GAME.map, smash_at);
     } else {
@@ -636,6 +679,9 @@ void Monster::take_turn()
       plan.erase_step();
     }
 
+  } else if (opens_doors() && GAME.map->apply_signal("open", plan.next_step(), this)) {
+    pause();                       // Snakeskin: people try the handle first
+
   } else if (can_smash(GAME.map, plan.next_step())) {
 
     smash(GAME.map, plan.next_step());
@@ -649,6 +695,12 @@ void Monster::take_turn()
 */
     pause();
   }
+}
+
+bool Monster::opens_doors()
+{
+  return type && type->genus &&
+         (type->genus->name == "people" || type->genus->name == "bandits");
 }
 
 void Monster::use_ability()
@@ -744,6 +796,7 @@ void Monster::take_damage_no_armor(Damage_type damtype, int damage,
 // their whole island down on you
   if (damage > 0) {
     asleep = false;
+  shots_fired = 0;
   }
   if (GAME.player_acting && damage > 0) {
 // (ask before getting angry: an angry bandit no longer counts as one of the

@@ -1028,6 +1028,16 @@ there.<c=/>", map->get_name(player->pos).c_str());
 // And do the actual attack!  Snap shots are quicker and wilder, precise
 // ones take twice as long and go much closer
           int base_ap = player->weapon.time_to_fire();
+          if (target == player->pos) {
+// Snakeskin: the barrel to your own head - no spread, no armour, no missing
+            Ranged_attack att = player->fire_weapon();
+            Damage_set d = att.roll_damage(RANGED_HIT_HEADSHOT);
+            int dmg = std::max(150, d.get_damage(DAMAGE_PIERCE) + d.get_damage(DAMAGE_BASH));
+            add_msg("<c=red>You put the muzzle to your head and pull the trigger.<c=/>");
+            player->take_damage_no_armor(DAMAGE_PIERCE, dmg, "a gunshot to the head",
+                                         BODY_PART_HEAD);
+            break;
+          }
           Ranged_attack att = player->fire_weapon();
           const float spread[3] = { 1.6f, 1.0f, 0.55f };
           const float time[3] = { 0.6f, 1.0f, 2.0f };
@@ -1601,8 +1611,20 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
       while (!stopped && i < path.size()) {
 // Snakeskin: deep water can't be walked on (move cost 0) but bullets fly
 // over it fine - before this, every shot across open water stopped dead
-        if (map->move_cost(path[i].x, path[i].y) == 0 &&
-            !map->has_flag(TF_WATER, path[i])) {
+        bool solid = map->move_cost(path[i].x, path[i].y) == 0 &&
+                     !map->has_flag(TF_WATER, path[i]);
+// Snakeskin: something thin you can see through - a flagpole, a railing, a
+// wire fence - stops a round now and then, not every time
+        if (solid && !map->has_flag(TF_OPAQUE, path[i])) {
+          std::string tn = map->get_name(path[i]);
+          if ((tn.find("fence") != std::string::npos || tn.find("railing") != std::string::npos ||
+               tn.find("banner") != std::string::npos || tn.find("pennant") != std::string::npos ||
+               tn.find("flag") != std::string::npos || tn.find("standard") != std::string::npos) &&
+              rng(1, 100) <= 80) {
+            solid = false;
+          }
+        }
+        if (solid) {
 // It's a solid tile, so let's try to smash through it!
           map->smash(path[i].x, path[i].y, attack.roll_damage(), false);
           if (map->move_cost(path[i].x, path[i].y) == 0) {
@@ -2811,6 +2833,16 @@ void Game::pickup_items(int posx, int posy)
   
 }
 
+extern Tripoint SCRIPT_VIEW;         // tiles.cpp: absolute view centre, or x < 0
+
+// Snakeskin: while looking, the view follows the cursor; put it back after
+struct Look_view_guard
+{
+  Tripoint old;
+  Look_view_guard() : old(SCRIPT_VIEW) { }
+  ~Look_view_guard() { SCRIPT_VIEW = old; }
+};
+
 Tripoint Game::target_selector(int startx, int starty, int range,
                                bool target_entities, bool show_path)
 {
@@ -2834,6 +2866,21 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
     starty = player->pos.y;
   }
 
+  Look_view_guard view_guard;
+// Snakeskin: aiming at something past the edge of the view pans the view to
+// it (tiles only), and back when you're done
+  auto pan_to = [&](Tripoint t) {
+    if (!(TILES_MODE && tiles_ready())) return;
+    int cols, rows;
+    view_cells(cols, rows);
+    Tripoint vc = player->pos;
+    int mx = std::min(2, cols / 4), my = std::min(2, rows / 4);
+    if (t.x < vc.x - cols / 2 + mx) vc.x = t.x + cols / 2 - mx;
+    if (t.x > vc.x + (cols - 1) / 2 - mx) vc.x = t.x - (cols - 1) / 2 + mx;
+    if (t.y < vc.y - rows / 2 + my) vc.y = t.y + rows / 2 - my;
+    if (t.y > vc.y + (rows - 1) / 2 - my) vc.y = t.y - (rows - 1) / 2 + my;
+    SCRIPT_VIEW = (vc == player->pos) ? view_guard.old : to_absolute(vc);
+  };
   int minx, miny, maxx, maxy;
   if (range == -1) {  // Range defaults to -1, "no limit"
     range = get_light_level();
@@ -2858,7 +2905,9 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
       Entity* ent_target = (*it);
       int ent_range = rl_dist(player->pos, ent_target->pos);
       if (ent_target != player && ent_range <= range &&
-          player->is_enemy(ent_target) && player->can_sense(ent_target)) {
+          player->is_enemy(ent_target) && player->can_sense(ent_target) &&
+          !(ent_target->is_monster() &&            // Snakeskin: not peaceful townsfolk
+            !static_cast<Monster*>(ent_target)->is_enemy(player))) {
 // They should be included; figure out where to place them in the list
         bool found = false;
         for (int i = 0; !found && i < target_range.size(); i++) {
@@ -2875,7 +2924,8 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
       }
     }
     if (last_target == -1) {  // No previous target to snap to, pick the closest
-      Entity* new_target = entities.closest_seen_by(player, range);
+      Entity* new_target = target_list.empty() ? NULL :   // Snakeskin: the nearest enemy, never a bystander
+                          entities.entity_at(target_list[0]);
       if (new_target) { // It'll be NULL if no one is in range
         target = new_target->pos;
         bool found = false;
@@ -2901,7 +2951,8 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
       } else {
 // Reset last_target
         last_target = -1;
-        Entity* new_target = entities.closest_seen_by(player, range);
+        Entity* new_target = target_list.empty() ? NULL :   // Snakeskin: the nearest enemy, never a bystander
+                          entities.entity_at(target_list[0]);
         if (new_target) { // It'll be NULL if no one is in range
           target = new_target->pos;
           bool found = false;
@@ -2918,6 +2969,7 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
 
 // First draw; we need to draw the path since we might auto-target
   ret = map->line_of_sight(player->pos, target);
+  pan_to(target);
   draw_selector(ret, target, show_path, minx, miny, maxx, maxy);
   if (aiming_gun) draw_aim_info(target);
 
@@ -2975,6 +3027,7 @@ std::vector<Tripoint> Game::path_selector(int startx, int starty, int range,
 
     if (redraw) {
       ret = map->line_of_sight(player->pos, target);
+      pan_to(target);
       draw_selector(ret, target, show_path, minx, miny, maxx, maxy);
       if (aiming_gun) draw_aim_info(target);
     }
@@ -3183,15 +3236,6 @@ std::vector<std::string> Game::describe_tile(Tripoint pos, int range)
 
 // x / X / ;: move a cursor over anything in view and see what it is.  With
 // x, Enter on a tile next to you does what examining always did.
-extern Tripoint SCRIPT_VIEW;         // tiles.cpp: absolute view centre, or x < 0
-
-// Snakeskin: while looking, the view follows the cursor; put it back after
-struct Look_view_guard
-{
-  Tripoint old;
-  Look_view_guard() : old(SCRIPT_VIEW) { }
-  ~Look_view_guard() { SCRIPT_VIEW = old; }
-};
 
 void Game::look_around(bool examine, bool talk)
 {

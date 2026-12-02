@@ -656,6 +656,36 @@ void Submap::randomize_port(World_terrain* terrain[5])
     c.used[x][y] = true;                 // keep the pier's foot clear
   }
   Point root = roots.empty() ? Point(S / 2, S / 2) : roots[0];
+// 2b. Snakeskin: keep the ground inside each gate wall_settlement will make
+// clear of buildings (they were built across it), and note the population
+  bool gate_side[5] = { false, false, false, false, false };
+  for (int d = 1; d <= 4; d++) {
+    if (!terrain[d] || terrain[d]->has_flag(WTF_WATER)) continue;
+    std::string nn = terrain[d]->get_data_name();
+    if (nn == "port" || nn == "village" || nn == "ocean") continue;
+    gate_side[d] = true;
+  }
+  auto gate_keep = [&](bool on) {
+    for (int d = 1; d <= 4; d++) {
+      if (!gate_side[d]) continue;
+      for (int along = S / 2 - 2; along <= S / 2 + 2; along++) {
+        for (int k = 0; k <= 3; k++) {
+          Point g = edge_tile(d, along, k);
+          if (inb(g.x, g.y) && !c.water[g.x][g.y]) c.used[g.x][g.y] = on;
+        }
+      }
+    }
+  };
+  gate_keep(true);
+  int pop = 0;
+  if (SUBMAP_GEN_MAP) {
+    History &hh = SUBMAP_GEN_MAP->history;
+    for (int s2 = 0; s2 < hh.settlements.size(); s2++) {
+      if (hh.settlements[s2].state == SETTLEMENT_ALIVE && hh.settlements[s2].pos == SUBMAP_GEN_POS) {
+        pop = hh.settlements[s2].population;
+      }
+    }
+  }
 // 3. The harbor office, near the first pier, with the job board inside
   int bx = -1, by = -1;
   int ow = rng(7, 10), oh = rng(5, 7);
@@ -700,10 +730,13 @@ void Submap::randomize_port(World_terrain* terrain[5])
       churchyard(c, office_door, h.present_year - h.settlements[sid].founded, false);
     }
   }
-// 4. More buildings: warehouse, house, shed
-  int more = rng(1, 3);
+// 4. More buildings: warehouse, house, shed.  Snakeskin: homes for the
+// people who live here - a harbor with no village round it was two huts for
+// ninety people
+  int homes = std::min(5, pop / 30);
+  int more = rng(1, 3) + homes;
   for (int b = 0; b < more; b++) {
-    int kind = rng(0, 2);
+    int kind = (b < homes) ? 1 : rng(0, 2);
     int w = kind == 0 ? rng(7, 9) : kind == 1 ? rng(5, 7) : rng(4, 5);
     int h = kind == 0 ? rng(5, 7) : kind == 1 ? rng(4, 6) : rng(4, 5);
     int x, y;
@@ -724,6 +757,12 @@ void Submap::randomize_port(World_terrain* terrain[5])
     lay_path(c, door, office_door);
     if (storeroom) lock_door(c, door);
   }
+// A path from each gate to the office
+  gate_keep(false);
+  for (int d = 1; d <= 4; d++) {
+    if (gate_side[d]) lay_path(c, edge_tile(d, S / 2, 0), office_door);
+  }
+  gate_keep(true);
 // 5. Crates stacked on the shore by the piers
   for (int r = 0; r < roots.size(); r++) {
     int n = rng(1, 4);

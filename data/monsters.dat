@@ -588,8 +588,8 @@ name: settler
   attack:
     verb: swing a work tool at / swings a work tool at
     speed: 100
-    bash: 10
-    cut: 5
+    bash: 14
+    cut: 12
   done
 done
 
@@ -622,7 +622,7 @@ name: guard
   ranged_attack:
     verb: fire a rifle / fires a rifle
     speed: 100
-    charge: 2
+    charge: 1
     range: 16
     variance: 6d10
     pierce: 22
@@ -658,10 +658,11 @@ name: militiaman
   ranged_attack:
     verb: fire a shotgun / fires a shotgun
     speed: 100
-    charge: 2
+    charge: 1
     range: 9
-    variance: 4d10
-    pierce: 12
+    pellets: 8
+    variance: 5d10
+    pierce: 6
   done
 done
 
@@ -695,7 +696,7 @@ name: veteran guard
   ranged_attack:
     verb: fire a battle rifle / fires a battle rifle
     speed: 100
-    charge: 2
+    charge: 1
     range: 20
     variance: 5d10
     pierce: 26

@@ -2739,12 +2739,20 @@ bool Entity::can_attack_ranged(Entity* target)
     return false;
   }
   int range = rl_dist(pos, target->pos);
+  bool in_range = false;
   for (int i = 0; i < ra.size(); i++) {
     if (ra[i].range >= range) {
-      return true;
+      in_range = true;
     }
   }
-  return false;
+  if (!in_range) return false;
+// Snakeskin: nobody fires blind - the target has to be in plain sight along
+// the line of the shot (they were emptying magazines into walls at people
+// they could only hear)
+  if (!is_player() && GAME.map && GAME.map->line_of_sight(pos, target->pos).empty()) {
+    return false;
+  }
+  return true;
 }
 
 void Entity::attack_ranged(Entity* target, Ranged_attack ra)
@@ -2758,6 +2766,9 @@ void Entity::attack_ranged(Entity* target, Ranged_attack ra)
 // Set the special_timer.  This really only affects monsters - monsters can't
 // use ranged attacks if their special_timer is more than 0.
   special_timer = ra.charge_time;
+  if (is_monster()) {                     // Snakeskin: counted against their ammo
+    static_cast<Monster*>(this)->shots_fired += std::max(1, ra.rounds);
+  }
   GAME.launch_projectile(this, ra, pos, target->pos);
   action_points -= ra.speed;
   if (GAME.player->can_see(GAME.map, pos)) {

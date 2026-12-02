@@ -461,13 +461,19 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       if (!m->type || !m->type->genus || m->type->genus->name != "people") continue;
       if (map->has_flag(TF_WATER, e->pos.x, e->pos.y, e->pos.z)) continue;
       if (arg == "giver" && quest_giver_of(e) < 0) continue;   // {kill:giver}
+      if (!arg.empty() && arg != "any" && arg != "giver" && m->type->name != arg) continue;   // {kill:veteran guard}
       int d = rl_dist(e->pos, player->pos);
       if (d < best_d) { best_d = d; best = e; }
     }
     if (best) {
       add_msg("(test) %s dies at %d,%d.", best->get_name().c_str(), best->pos.x, best->pos.y);
+      Tripoint at = best->pos;
       best->dead = true;
       clean_up_dead_entities();
+      std::vector<Item>* its = map->items_at(at);          // what they dropped
+      std::string list;
+      for (int i = 0; its && i < its->size(); i++) list += (i ? ", " : "") + (*its)[i].get_name_full();
+      script_note("dropped: " + list);
     }
   }
   if (cmd == "rivers" && worldmap) {       // {rivers}: islands with a river up from the sea

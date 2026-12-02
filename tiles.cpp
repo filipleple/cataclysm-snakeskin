@@ -694,6 +694,10 @@ void draw_banner(const Canvas &cv, int px, int py, int fac, History* hist, int k
     if (x < 0 || y < 0 || x >= cv.clip_w || y >= cv.clip_h || x < cv.ox || y < cv.oy) return;
     int kx = (x - cv.ox) / T, ky = (y - cv.oy) / T;          // not over the unknown
     if (kx >= cv.cols || ky >= cv.rows || !(*cv.known)[kx * cv.rows + ky]) return;
+    if (!(*cv.seen)[kx * cv.rows + ky]) {          // remembered, not in sight: grey
+      int l = (((c >> 16) & 255) * 30 + ((c >> 8) & 255) * 59 + (c & 255) * 11) / 100 * 45 / 100;
+      c = (l << 16) | (l << 8) | (l + 6 > 255 ? 255 : l + 6);
+    }
     cv.px[y * cv.w + x] = c;
   };
   unsigned int field = 0x8A8478, ink = 0xE8E4D8, accent = ink;

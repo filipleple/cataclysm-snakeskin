@@ -1218,6 +1218,29 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Nails weigh 5 per 100 (were 25: more than a plank). Opening lines say you're new here (why you
   don't know anyone). Start picker key hint shortens to fit the panel.
 
+### 6.27 Combat fixes, 2026-12-02
+- `Entity::can_attack_ranged`: monsters fire only with `Map::line_of_sight` to the target (they
+  were shooting at what they heard through walls). `launch_projectile`: a solid but see-through
+  tile whose name has fence/railing/banner/pennant/flag/standard stops a round 1 in 5 (it
+  stopped every one: standing by a flagpole was near-perfect cover); glass and opaque things as
+  before.
+- `Monster::opens_doors` (people, bandits): where a path or straight step meets something
+  smashable, they try `apply_signal("open")` first (locked doors still get smashed).
+- `Monster::shots_fired` (counted in `attack_ranged`): an NPC's gun drops with what's left of
+  cap x 2-3 rounds - the rest of the magazine in the gun, the remainder as a box
+  (`npc_ammo_for`: FAL 7.62, Mini-14 5.56, shotguns 00 shot, 10/22 .22 LR). The plain ammo
+  entries left the loot tables (special rounds stay). Test `{kill:veteran guard}` logs `dropped:`.
+- Monster ranged `charge` 1 = a shot every turn (special_timer is decremented before the check):
+  guard, veteran and militia now fire every turn; militia shotgun 8 pellets x pierce 6 (5d10).
+  Settler melee bash 14 cut 12 (was 10/5).
+- Aiming (`path_selector`): the view pans to the cursor when it's past the edge (tiles; the
+  `Look_view_guard` moved above it), and auto-targets only creatures hostile to you
+  (`Monster::is_enemy(player)`); it used to start on the nearest guard or settler.
+  Shooting yourself: no spread or armour, head, at least 150 damage.
+- Flags over remembered (not seen) tiles are greyed like the ground (`draw_banner` put()).
+- Harbors (`randomize_port` 2b): the 5 x 4 ground inside each gate wall_settlement will make is
+  kept clear of buildings, then a path runs from the gate to the office; homes =
+  min(5, pop / 30) extra houses (a 90-person harbor had two huts).
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;

@@ -80,10 +80,12 @@ public:
   Tripoint post;     // absolute position
 // Snakeskin: islanders sleep at night (islanders.cpp, night_turn)
   bool asleep;
+  int shots_fired;   // Snakeskin: rounds used, so the gun they drop is as empty as they left it
   int  bed_tries;    // steps spent looking for a bed tonight
   int  awake_until;  // woken by noise: stays up until this turn
   bool sleeper();    // goes to bed at night (not posted guards or the watch)
   bool night_turn(); // true if the night took this turn
+  bool opens_doors(); // Snakeskin: people and bandits work a door handle
 
 };
 
