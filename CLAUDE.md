@@ -419,7 +419,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 
 ### 6.8 Economy and quests
 - Contracts: pay = crates*value*20% + dist*crates + 15 (traders +25%); deadline = dist*TURNS_PER_LEAGUE*2
-  + 1h; fast bonus +20%; missed deadline = theft. Hold mirrored as items (`cargo.cpp`).
+  + 1h; fast bonus +20%; missed deadline = interest, then theft (6.28). Hold mirrored as items (`cargo.cpp`).
 - Market (`m`): 10 commodities, `price_factor` by faction type, stock depletion.
 - Outfitter (`o`): `WARES` with faction masks; `ware_price` applies specialties; `item_value` for selling
   (weapons valued by total damage/2+2).
@@ -1241,6 +1241,26 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Harbors (`randomize_port` 2b): the 5 x 4 ground inside each gate wall_settlement will make is
   kept clear of buildings, then a path runs from the gate to the office; homes =
   min(5, pop / 30) extra houses (a 90-person harbor had two huts).
+### 6.28 Late cargo, lost crates, dock bumps, chart by sight (2026-12-06)
+- Contracts: `Contract::overdue` now means late (interest running), `Contract::thief` means it
+  became theft (saved in the old flag: 0 on time, 2 late, 1 thief - old saves' 1 stays thief).
+  Deadline passed: no standing loss; `late_percent` = 5% of the goods' value at once + 5% a day,
+  `late_fee(c, crates)`. Delivering late pays full less the fee (+2 standing); `DEBT_GRACE`
+  (3 days, port.cpp) after the deadline with the load not settled: -40, theft grudge, and the
+  old rules (half pay, +25 on delivery). Lost crates: `c` at the hirer's harbor or the
+  destination costs value + the late fee. J and the port screen show fee and time left.
+- Crates lost over the side in a storm (`lose_cargo` -> `float_crate`) become a floating crate
+  1-3 tiles off, recorded in `Game::adrift` (abs tile -> cargo/contract fields; optional save
+  block `ADRIFT`, last before END). `check_flotsam` on one -> `recover_crate`: back into the
+  contract it came from (lost--), or your own goods if that's settled. Raiders' takings don't float.
+- `boat_way` (tiles made last turn): blocked by land from a standstill she "noses against the
+  shore" - no hull damage (throttle at a pier used to cost 2-4 a go). With way on, as before.
+- `track_goals`: sailing charts 2 lg (1 ashore) only at sight >= 20; one less at 10-19; just
+  your own tile under 10 (fog, storm, night).
+- Test commands: `{losecrate:n}`, `{late:hours}`, `{chart:label}` (charted count, sight, hull,
+  throttle, cash). log.txt contract lines show lost/pay/late/thief/standing. A `.` may not end
+  the turn (spare AP) - use `..` before checking per-turn effects.
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;

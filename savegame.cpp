@@ -165,7 +165,8 @@ void save_contract(std::ostream &out, const Contract &c)
 {
   out << save_str(c.cargo) << " " << c.crates << " " << c.lost << " " <<
          c.value << " " << c.from << " " << c.to << " " << c.faction << " " <<
-         c.pay << " " << c.deadline << " " << (c.overdue ? 1 : 0) << "\n";
+         c.pay << " " << c.deadline << " " <<
+         (c.thief ? 1 : c.overdue ? 2 : 0) << "\n";   // 2: late, not yet theft
 }
 
 Contract load_contract(std::istream &in)
@@ -176,6 +177,7 @@ Contract load_contract(std::istream &in)
   in >> c.crates >> c.lost >> c.value >> c.from >> c.to >> c.faction >>
         c.pay >> c.deadline >> od;
   c.overdue = (od != 0);
+  c.thief = (od == 1);
   return c;
 }
 
@@ -535,6 +537,16 @@ bool Game::save_game()
     }
     out << "PEOPLE2 " << lines.size();
     for (int i = 0; i < lines.size(); i++) out << lines[i];
+    out << "\n";
+  }
+  if (!adrift.empty()) {                     // optional: your crates in the water
+    out << "ADRIFT " << adrift.size();
+    for (std::map<Point, Adrift_crate, Pointcomp>::iterator it = adrift.begin();
+         it != adrift.end(); it++) {
+      out << " " << it->first.x << " " << it->first.y << " " <<
+             save_str(it->second.cargo) << " " << it->second.value << " " <<
+             it->second.from << " " << it->second.to << " " << it->second.faction;
+    }
     out << "\n";
   }
   out << "END\n";
@@ -1112,6 +1124,21 @@ bool Game::load_game(std::string world_name)
       p.known = (known != 0);
       p.male = (male >= 0) ? (male != 0) : islander_male(e->uid, e->get_name());
       people_known[e->uid] = p;
+    }
+  }
+  adrift.clear();
+  in >> std::ws;
+  if (in.peek() == 'A') {                    // optional: ADRIFT
+    std::string at;
+    int n = 0;
+    in >> at >> n;
+    for (int i = 0; i < n; i++) {
+      int x, y;
+      Adrift_crate ad;
+      in >> x >> y;
+      ad.cargo = load_str(in);
+      in >> ad.value >> ad.from >> ad.to >> ad.faction;
+      adrift[Point(x, y)] = ad;
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

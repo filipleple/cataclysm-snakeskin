@@ -56,6 +56,8 @@ const Cargo_kind TRADER_CARGO[] = {
 
 #define COUNT(arr) (int)(sizeof(arr) / sizeof(arr[0]))
 
+const int DEBT_GRACE = DAYS(3);   // how long a late load stays a debt, not a theft
+
 Cargo_kind pick_cargo(Faction_type type)
 {
   switch (type) {
@@ -395,9 +397,14 @@ void Game::port_menu(int s)
         if (c.to == s && c.crates > 0) {
           line += "  - deliver here!";
           col = c_ltgreen;
-        } else if (c.overdue) {
+        } else if (c.thief) {
           line += "  - overdue, now stolen";
           col = c_ltred;
+        } else if (c.overdue) {
+          line += "  - late, $" + num(late_fee(c, c.crates + c.lost)) +
+                  " interest, theft in " +
+                  turns_text(c.deadline + DEBT_GRACE - time.get_turn());
+          col = c_yellow;
         } else {
           line += ", due in " + turns_text(c.deadline - time.get_turn());
         }
@@ -438,7 +445,8 @@ void Game::port_menu(int s)
       bool owes = false;
       for (int i = 0; i < contracts.size(); i++) {
         owes = owes || (contracts[i].lost > 0 &&
-                        contracts[i].faction == set.faction);
+                        (contracts[i].faction == set.faction ||
+                         contracts[i].to == s));
       }
       if (owes) keys2 += "   <c=yellow>c: pay for lost cargo<c=/>";
     }
@@ -498,13 +506,13 @@ void Game::port_menu(int s)
       note_col = c_ltgreen;
 
     } else if (ch == 'd' || ch == 'D') {
-      int paid = 0, count = 0;
+      int paid = 0, count = 0, interest = 0;
       for (int i = 0; i < contracts.size(); i++) {
         Contract &c = contracts[i];
         if (c.to != s || c.crates == 0) {
           continue;
         }
-        int pay = c.overdue ? c.pay / 2 : c.pay;
+        int pay = c.thief ? c.pay / 2 : c.pay;
 // A quick run - well inside the time allowed - earns a bonus
         int trip = (c.from >= 0 && c.to >= 0) ?
                    rl_dist(h.settlements[c.from].pos, h.settlements[c.to].pos) : 0;
@@ -519,10 +527,15 @@ void Game::port_menu(int s)
         if (c.lost > 0) {      // short delivery: paid for what arrives
           pay = pay * c.crates / (c.crates + c.lost);
         }
+        int fee = late_fee(c, c.crates);   // late: interest comes out of it
+        pay -= fee;
+        interest += fee;
         paid += pay;
         count++;
-        if (c.overdue) {
+        if (c.thief) {
           change_standing(c.faction, 25, false);   // late beats never
+        } else if (c.overdue) {
+          change_standing(c.faction, 2, false);
         } else {
           change_standing(c.faction, 6, false);
           if (set.faction != c.faction) {
@@ -540,12 +553,16 @@ void Game::port_menu(int s)
         note = "Nothing in your hold is bound for " + set.name + ".";
         note_col = c_yellow;
       } else {
+        paid = std::max(paid, -cash);       // they take what you have
         cash += paid;
         player->check_mission(MISSION_DELIVER, "contract", count);
-        player->gain_experience(15 * count + paid / 8);
+        player->gain_experience(15 * count + std::max(0, paid) / 8);
         note = "Delivered " + num(count) + (count == 1 ? " load" : " loads") +
-               ". You're paid $" + num(paid) + ".";
-        note_col = c_ltgreen;
+               (paid >= 0 ? ". You're paid $" + num(paid) :
+                            ". It costs you $" + num(-paid)) +
+               (interest > 0 ? " after $" + num(interest) +
+                               " interest for the late run." : ".");
+        note_col = (interest > 0) ? c_yellow : c_ltgreen;
         add_msg("<c=ltgreen>Delivered cargo at %s for $%d.<c=/>",
                 set.name.c_str(), paid);
       }
@@ -583,8 +600,9 @@ void Game::port_menu(int s)
     } else if (ch == 'c') {
       int owed = 0;
       for (int i = 0; i < contracts.size(); i++) {
-        if (contracts[i].lost > 0 && contracts[i].faction == set.faction) {
-          owed += contracts[i].lost * contracts[i].value;
+        Contract &c = contracts[i];
+        if (c.lost > 0 && (c.faction == set.faction || c.to == s)) {
+          owed += c.lost * c.value + late_fee(c, c.lost);
         }
       }
       if (owed == 0) {
@@ -599,10 +617,13 @@ void Game::port_menu(int s)
       cash -= owed;
       for (int i = 0; i < contracts.size(); i++) {
         Contract &c = contracts[i];
-        if (c.lost > 0 && c.faction == set.faction) {
+        if (c.lost > 0 && (c.faction == set.faction || c.to == s)) {
 // Paid for, not delivered: the fee for those crates is gone for good
           if (c.crates + c.lost > 0) {
             c.pay = c.pay * c.crates / (c.crates + c.lost);
+          }
+          if (c.thief && c.crates == 0) {
+            change_standing(c.faction, 25, false);   // squared, if late
           }
           c.lost = 0;
           if (c.crates == 0) {
@@ -624,7 +645,7 @@ void Game::port_menu(int s)
         note_col = c_yellow;
         continue;
       }
-      if (c.faction >= 0 && c.to == s && !c.overdue) {
+      if (c.faction >= 0 && c.to == s && !c.thief) {
         note = "That cargo is meant for here - press d to deliver it and "
                "get paid.";
         note_col = c_yellow;
@@ -660,6 +681,7 @@ void Game::port_menu(int s)
         contracts[i].crates = 0;
         if (!own) {
           contracts[i].overdue = true;   // already a thief: no second penalty
+          contracts[i].thief = true;
         }
       } else {
         contracts.erase(contracts.begin() + i);
@@ -667,7 +689,7 @@ void Game::port_menu(int s)
       note = "You sell " + crates_of(c.crates, c.cargo) + " for $" +
              num(price) + ".";
       note_col = c_yellow;
-      if (!own && !c.overdue) {
+      if (!own && !c.thief) {
         change_standing(c.faction, -40, true);
         add_grudge(c.faction, GRUDGE_THEFT);
         note += " Word will reach " + h.factions[c.faction].name +
@@ -709,14 +731,18 @@ void Game::contracts_screen()
                        num(rl_dist(here, d.pos)) + " lg " +
                        direction_to(here, d.pos);
     put(w, 1, y++, c_white, num(i + 1) + ") " + line);
-    if (c.lost > 0 && !c.overdue) {
+    if (c.lost > 0 && !c.thief) {
       put(w, 4, y++, c_ltred, num(c.lost) + " lost at sea. " +
-          h.factions[c.faction].name + " will still expect them - pay for "
-          "them at one of their harbors.");
+          h.factions[c.faction].name + " will want $" +
+          num(c.lost * c.value + late_fee(c, c.lost)) + " for them.");
     }
-    if (c.overdue) {
+    if (c.thief) {
       put(w, 4, y++, c_ltred, "OVERDUE. " + h.factions[c.faction].name +
           " count it as stolen. Late delivery still pays half.");
+    } else if (c.overdue) {
+      put(w, 4, y++, c_yellow, "LATE. Pays $" + num(c.pay) + " less $" +
+          num(late_fee(c, c.crates)) + " interest, more each day. Theft in " +
+          turns_text(c.deadline + DEBT_GRACE - time.get_turn()) + ".");
     } else {
       put(w, 4, y++, c_ltgray, "Pays $" + num(c.pay) + " from " +
           h.factions[c.faction].name + ", due in " +
@@ -894,6 +920,20 @@ void Game::harbors_list()
   }
 }
 
+// A late load costs interest on what the goods are worth: 5% at once and 5%
+// more each day, until DEBT_GRACE runs out and it's theft
+int Game::late_percent(const Contract &c)
+{
+  if (c.faction < 0 || !c.overdue || c.thief) return 0;
+  int days = std::max(0, time.get_turn() - c.deadline) / DAYS(1);
+  return 5 + 5 * std::min(days, DEBT_GRACE / DAYS(1));
+}
+
+int Game::late_fee(const Contract &c, int crates)
+{
+  return crates * c.value * late_percent(c) / 100;
+}
+
 void Game::check_contracts()
 {
   if (!worldmap || !player) {
@@ -904,13 +944,21 @@ void Game::check_contracts()
     Contract &c = contracts[i];
     if (c.faction >= 0 && !c.overdue && time.get_turn() >= c.deadline) {
       c.overdue = true;
+      add_msg("<c=yellow>You've missed the deadline for %s bound for %s. %s "
+              "will want interest on it.<c=/>",
+              crates_of(c.crates + c.lost, c.cargo).c_str(),
+              h.settlements[c.to].name.c_str(),
+              capitalize(h.factions[c.faction].name).c_str());
+    }
+    if (c.faction >= 0 && c.overdue && !c.thief &&
+        time.get_turn() >= c.deadline + DEBT_GRACE) {
+      c.thief = true;
       change_standing(c.faction, -40, true);
       add_grudge(c.faction, GRUDGE_THEFT);
-      add_msg("<c=ltred>You've missed the deadline for %s bound for %s. %s "
-              "will call you a thief.<c=/>",
-              crates_of(c.crates, c.cargo).c_str(),
-              h.settlements[c.to].name.c_str(),
-              h.factions[c.faction].name.c_str());
+      add_msg("<c=ltred>%s have waited long enough for the %s bound for %s. "
+              "They call you a thief.<c=/>",
+              capitalize(h.factions[c.faction].name).c_str(), c.cargo.c_str(),
+              h.settlements[c.to].name.c_str());
     }
   }
   track_goals();
@@ -954,7 +1002,12 @@ void Game::track_goals()
   int p = port_here();
 // The chart fills in as you sail
   ensure_chart();
-  reveal_chart(wt, aboard ? 2 : 1);
+// ...as far as you can see: fog, a storm or the dark close it in
+  int sight = player->sight_range(get_light_level());
+  int see = aboard ? 2 : 1;
+  if (sight < 10) see = 0;
+  else if (sight < 20) see--;
+  reveal_chart(wt, see);
   if (p != -1 && !known_harbors.count(p)) {
     know_harbor(p);
     reveal_chart(wt, 4, true);          // the harbor folk tell you the area

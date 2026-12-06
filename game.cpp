@@ -36,6 +36,7 @@ Game::Game()
   at_helm = false;
   steer_hx = steer_hy = 0;
   throttle = 0;
+  boat_way = 0;
   last_rough = 0;
   heard_shot_turn = -100;
   aiming_gun = false;

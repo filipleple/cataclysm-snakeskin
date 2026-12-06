@@ -294,8 +294,11 @@ void Game::boat_tick()
   if (!boat.exists) return;
   if (!aboard) {
     throttle = 0;
+    boat_way = 0;
     return;
   }
+  int had_way = boat_way;             // was she moving when this turn began?
+  boat_way = 0;
   int steps = abs(throttle);
   if (steer_hx == 0 && steer_hy == 0) {
     steer_hx = boat.headx;
@@ -308,14 +311,19 @@ void Game::boat_tick()
     step_toward(boat.headx, boat.heady, steer_hx, steer_hy, nhx, nhy);
     if ((nhx != boat.headx || nhy != boat.heady) &&
         boat_try_move(nhx * sgn, nhy * sgn, nhx, nhy, true, NULL)) {
+      boat_way++;
       continue;
     }
     int dx = boat.headx * sgn, dy = boat.heady * sgn;
     std::string why;
-    if (boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) continue;
+    if (boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
+      boat_way++;
+      continue;
+    }
 // Islanders wading in the way get out of it
     if (clear_islanders_ahead(dx, dy, boat.headx, boat.heady) &&
         boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
+      boat_way++;
       continue;
     }
 // Blocked: ram whatever's in the water, or run aground
@@ -334,6 +342,11 @@ void Game::boat_tick()
               hit->get_name_to_player().c_str());
       hit->take_damage(DAMAGE_BASH, dmg, "your boat", BODY_PART_TORSO);
       damage_hull(1, "The bow takes the knock.");
+    } else if (had_way == 0 && boat_way == 0) {
+// From a standstill (moored against a pier, the shore): she only leans on it
+      add_msg("The %s noses against %s and goes nowhere.", boat.name.c_str(),
+              why == "a ship" ? "the other hull" : "the shore");
+      throttle = 0;
     } else {
       int dmg = rng(2, 4) * abs(throttle);
       damage_hull(dmg, why == "edge" ? "She can't go any further that way!" :

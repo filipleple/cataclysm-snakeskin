@@ -219,7 +219,11 @@ void Game::script_report()
   }
   for (int i = 0; i < contracts.size(); i++) {
     out << "contract " << contracts[i].crates << " crates to settlement " <<
-           contracts[i].to << "\n";
+           contracts[i].to << " lost " << contracts[i].lost << " pay " <<
+           contracts[i].pay << " value " << contracts[i].value <<
+           (contracts[i].thief ? " thief" : contracts[i].overdue ? " late" : "") <<
+           " faction " << contracts[i].faction << " standing " <<
+           (contracts[i].faction >= 0 ? get_standing(contracts[i].faction) : 0) << "\n";
   }
   for (int i = 0; i < quests.size(); i++) {
     out << "quest " << quest_text(quests[i]) << (quests[i].done ? " (done)" : "") <<
@@ -748,6 +752,37 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       f.set_uid(get_furniture_uid());
       map->add_furniture(f, p);
     }
+  }
+// {losecrate:n}: n crates go over the side (as in a storm); logs where they float
+  if (cmd == "losecrate" && player) {
+    int n = lose_cargo(std::max(1, atoi(arg.c_str())));
+    std::stringstream ss;
+    ss << "lost " << n << " crates; adrift " << adrift.size() << ":";
+    for (std::map<Point, Adrift_crate, Pointcomp>::iterator it = adrift.begin();
+         it != adrift.end(); it++) {
+      Tripoint l = to_local(Tripoint(it->first.x, it->first.y, 0));
+      ss << " " << it->second.cargo << " at " << l.x - player->pos.x << "," <<
+            l.y - player->pos.y << " hull " << hull_distance(l);
+    }
+    script_note(ss.str());
+  }
+// {late:hours}: every hired load's deadline was that many hours ago
+  if (cmd == "late") {
+    for (int i = 0; i < contracts.size(); i++) {
+      if (contracts[i].faction >= 0) {
+        contracts[i].deadline = time.get_turn() - HOURS(atoi(arg.c_str()));
+      }
+    }
+  }
+// {chart:label}: how many leagues are charted, sight and hull, to the log
+  if (cmd == "chart" && player) {
+    int n = 0;
+    for (int i = 0; i < chart.size(); i++) n += chart[i] ? 1 : 0;
+    std::stringstream ss;
+    ss << arg << ": charted " << n << " sight " <<
+          player->sight_range(get_light_level()) << " hull " << boat.hull <<
+          " throttle " << throttle << " cash " << cash;
+    script_note(ss.str());
   }
 // {sinkship:x}: the farthest ship (x = near: the nearest) goes down, by you
   if (cmd == "sinkship" && player) {

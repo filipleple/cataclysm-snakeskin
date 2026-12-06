@@ -24,8 +24,10 @@
  *   flotsam      a sealed crate (furniture) floating in the water: sail onto
  *                it to haul it in - yours to sell
  * Reefs are terrain (see Submap::add_reefs): sailing over one tears the hull.
- * Lost crates still belong to the contract - miss the deadline and you're a
- * thief anyway, unless you pay the issuer for them (see port.cpp).
+ * Crates lost over the side in a storm float where they fell (Game::adrift)
+ * and can be hauled back.  Lost crates still belong to the contract: pay the
+ * issuer for them, or after the deadline pay interest too, or in the end be
+ * called a thief (see port.cpp).
  * At hull 0 the boat sinks and you drown.
  */
 
@@ -608,7 +610,23 @@ void Game::haul_flotsam()
 void Game::check_flotsam(Tripoint local)
 {
   Furniture* f = map->furniture_at(local);
-  if (f && f->get_name() == "floating crate") {
+  Tripoint fa = to_absolute(local);
+  std::map<Point, Adrift_crate, Pointcomp>::iterator lost =
+    adrift.find(Point(fa.x, fa.y));
+  if (lost != adrift.end() && (!f || f->get_name() != "floating crate")) {
+    adrift.erase(lost);                  // smashed or dragged off: gone
+    lost = adrift.end();
+  }
+  if (lost != adrift.end()) {            // one of yours, lost over the side
+    if (boat.exists && hold_used() >= boat.hold_max) {
+      add_msg("Your hold is full; the crate bumps along the hull.");
+      return;
+    }
+    Adrift_crate ad = lost->second;
+    adrift.erase(lost);
+    map->clear_furniture(local);
+    recover_crate(ad);
+  } else if (f && f->get_name() == "floating crate") {
     map->clear_furniture(local);
     haul_flotsam();
   } else if (f && f->get_name() == "castaway raft") {
@@ -815,8 +833,9 @@ int Game::lose_cargo(int crates)
     c.lost++;
     crates--;
     lost++;
+    float_crate(c);
   }
-// Your own goods simply vanish; contract cargo stays owed
+// Your own goods leave the books; contract cargo stays owed
   for (int i = 0; i < contracts.size(); i++) {
     if (contracts[i].faction < 0 && contracts[i].crates == 0) {
       contracts.erase(contracts.begin() + i);
@@ -824,6 +843,66 @@ int Game::lose_cargo(int crates)
     }
   }
   return lost;
+}
+
+// The crate that just went over bobs up near the hull, still whose it was
+bool Game::float_crate(const Contract &c)
+{
+  Furniture_type* crate = FURNITURE_TYPES.lookup_name("floating crate");
+  if (!crate) return false;
+  for (int tries = 0; tries < 30; tries++) {
+    Tripoint p = find_sea_spot(1, 3);
+    if (p.x == -1) return false;
+    Tripoint a = to_absolute(p);
+    if (map->furniture_at(p) || ship_at(p) || adrift.count(Point(a.x, a.y))) {
+      continue;
+    }
+    Furniture f;
+    f.set_type(crate);
+    f.set_uid(get_furniture_uid());
+    map->add_furniture(f, p);
+    Adrift_crate ad;
+    ad.cargo = c.cargo;
+    ad.value = c.value;
+    ad.from = c.from;
+    ad.to = c.to;
+    ad.faction = c.faction;
+    adrift[Point(a.x, a.y)] = ad;
+    return true;
+  }
+  return false;
+}
+
+// Back aboard: into the load it was lost from, if that's still on the books
+// (else it's paid for or written off, and yours)
+void Game::recover_crate(const Adrift_crate &a)
+{
+  for (int i = 0; a.faction >= 0 && i < contracts.size(); i++) {
+    Contract &c = contracts[i];
+    if (c.faction == a.faction && c.to == a.to && c.from == a.from &&
+        c.cargo == a.cargo && c.lost > 0) {
+      c.crates++;
+      c.lost--;
+      add_msg("<c=ltgreen>You haul the lost crate of %s back aboard.<c=/>",
+              a.cargo.c_str());
+      return;
+    }
+  }
+  int own = -1;
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].faction < 0 && contracts[i].cargo == a.cargo) own = i;
+  }
+  if (own == -1) {
+    Contract c;
+    c.cargo = a.cargo;
+    c.value = a.value;
+    c.deadline = 2000000000;
+    contracts.push_back(c);
+    own = contracts.size() - 1;
+  }
+  contracts[own].crates++;
+  add_msg("<c=ltgreen>You haul your crate of %s back aboard.<c=/>",
+          a.cargo.c_str());
 }
 
 // Take the most valuable crates first (raiders know what they want)

@@ -87,10 +87,18 @@ struct Contract
   int faction;         // who hired you; -1 for your own goods (salvage)
   int pay;             // paid on delivery
   int deadline;        // turn by which it must arrive
-  bool overdue;        // deadline passed: the cargo now counts as stolen
+  bool overdue;        // deadline passed: late, interest is running
+  bool thief;          // never settled: the cargo now counts as stolen
   int serial;          // ties crate items to this contract (cargo.cpp)
   Contract() : crates(0), lost(0), value(0), from(-1), to(-1), faction(-1),
-               pay(0), deadline(0), overdue(false), serial(0) { }
+               pay(0), deadline(0), overdue(false), thief(false), serial(0) { }
+};
+
+// Snakeskin: a crate of yours that went over the side and still floats
+struct Adrift_crate
+{
+  std::string cargo;
+  int value, from, to, faction;    // the contract it came out of
 };
 
 // Snakeskin: a harbor market's day (see market.cpp)
@@ -656,6 +664,10 @@ public:
   int mm_x, mm_y, mm_w, mm_h;        // its place in the HUD, in characters
   void draw_pixel_minimap();
   int  lose_cargo(int crates);     // random crates overboard; returns count
+  bool float_crate(const Contract &c);        // a lost crate bobs up by the hull
+  void recover_crate(const Adrift_crate &a);  // ...and is hauled back aboard
+  int  late_percent(const Contract &c);       // interest on a late load, % of value
+  int  late_fee(const Contract &c, int crates);
   int  seize_cargo(int crates);    // most valuable first; returns count
   void damage_hull(int amount, std::string why);
   std::string cargo_loss_text(int lost);
@@ -763,6 +775,7 @@ public:
 // plants.cpp: fruit trees and bushes, picked once a season
   std::map<Point, int, Pointcomp> plants_picked;  // abs tile -> year*4+season
   std::set<Point, Pointcomp> built_by_you;        // abs tiles you built: yours to wreck
+  std::map<Point, Adrift_crate, Pointcomp> adrift;   // abs tile -> your lost crate (saved)
   bool plant_picked(Tripoint abs);
   bool harvest_plant(Tripoint local);
   std::vector<std::pair<int, int> > story_marks;   // load: quest index -> chapter
@@ -793,6 +806,7 @@ public:
 // The helm and driving (helm.cpp)
   bool at_helm;
   int throttle;                      // -1 astern, 0 stopped, 1.. ahead
+  int boat_way;                      // tiles she made last turn (0 = lying still)
   int steer_hx, steer_hy;            // where the wheel points her (0,0 unset)
   bool clear_islanders_ahead(int dx, int dy, int hx, int hy);
   bool berth_roomy(Tripoint deck, int hx, int hy);
