@@ -303,7 +303,8 @@ void Game::port_menu(int s)
     bool lair = (fac.type == FACTION_BANDITS);
     int st = get_standing(set.faction);
     bool hostile = (!lair && st <= -40);
-    bool no_work = (!lair && st <= -15);
+    bool debtor = (!lair && holds_stolen(set.faction));
+    bool no_work = (!lair && (st <= -15 || debtor));
     if (!lair && (boards.count(s) == 0 ||
                   time.get_turn() - boards[s].turn_made >= HOURS(12))) {
       generate_board(s);
@@ -355,7 +356,10 @@ void Game::port_menu(int s)
         y++;
       } else if (!lair) {
         put(w, 1, y++, c_white, "JOB BOARD");
-        if (no_work) {
+        if (debtor) {
+          put(w, 3, y++, c_yellow, "\"No work for you till our cargo's "
+              "delivered or paid for.\"");
+        } else if (no_work) {
           put(w, 3, y++, c_yellow, "The harbor master won't give work to "
               "someone with your reputation.");
         } else if (offers.empty()) {
@@ -677,7 +681,12 @@ void Game::port_menu(int s)
         }
       }
       cash += price;
-      if (c.lost > 0) {        // sold what's left; the lost crates stay owed
+      if (!own) {              // sold, not delivered: every crate is still owed
+        contracts[i].lost += contracts[i].crates;
+        contracts[i].crates = 0;
+        contracts[i].overdue = true;
+        contracts[i].thief = true;
+      } else if (c.lost > 0) {
         contracts[i].crates = 0;
         if (!own) {
           contracts[i].overdue = true;   // already a thief: no second penalty
@@ -736,7 +745,11 @@ void Game::contracts_screen()
           h.factions[c.faction].name + " will want $" +
           num(c.lost * c.value + late_fee(c, c.lost)) + " for them.");
     }
-    if (c.thief) {
+    if (c.thief && c.crates == 0) {
+      put(w, 4, y++, c_ltred, "STOLEN. " + h.factions[c.faction].name +
+          " want $" + num(c.lost * c.value) + " for it, and have no work "
+          "for you till then.");
+    } else if (c.thief) {
       put(w, 4, y++, c_ltred, "OVERDUE. " + h.factions[c.faction].name +
           " count it as stolen. Late delivery still pays half.");
     } else if (c.overdue) {
@@ -932,6 +945,18 @@ int Game::late_percent(const Contract &c)
 int Game::late_fee(const Contract &c, int crates)
 {
   return crates * c.value * late_percent(c) / 100;
+}
+
+// A load of theirs you never delivered or paid for: no work till it's settled
+bool Game::holds_stolen(int faction)
+{
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].thief && contracts[i].faction == faction &&
+        contracts[i].crates + contracts[i].lost > 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Game::check_contracts()

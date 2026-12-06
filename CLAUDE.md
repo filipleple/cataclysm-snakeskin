@@ -1257,6 +1257,10 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   shore" - no hull damage (throttle at a pier used to cost 2-4 a go). With way on, as before.
 - `track_goals`: sailing charts 2 lg (1 ashore) only at sight >= 20; one less at 10-19; just
   your own tile under 10 (fog, storm, night).
+- `holds_stolen(faction)`: a thief load of theirs with crates or lost crates still on the
+  books shuts their job boards and islander jobs (`offer_quest`) until it's delivered or paid
+  for with `c`. Selling a hired load now keeps the record (every crate becomes `lost`, thief)
+  instead of erasing it, so the debt stands.
 - Test commands: `{losecrate:n}`, `{late:hours}`, `{chart:label}` (charted count, sight, hull,
   throttle, cash). log.txt contract lines show lost/pay/late/thief/standing. A `.` may not end
   the turn (spare AP) - use `..` before checking per-turn effects.

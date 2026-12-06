@@ -744,6 +744,10 @@ void Game::offer_quest(int s, Entity* ent)
     add_msg("\"Work? Not for the likes of you.\"");
     return;
   }
+  if (holds_stolen(set.faction)) {
+    add_msg("\"Settle up for the cargo you took first.\"");
+    return;
+  }
 // Snakeskin: a storyline chapter doesn't count; whoever gave you a job wants
 // it done first, and a place has work for two of your jobs at once
   int open_here = 0;

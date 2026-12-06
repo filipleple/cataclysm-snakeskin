@@ -667,6 +667,7 @@ public:
   bool float_crate(const Contract &c);        // a lost crate bobs up by the hull
   void recover_crate(const Adrift_crate &a);  // ...and is hauled back aboard
   int  late_percent(const Contract &c);       // interest on a late load, % of value
+  bool holds_stolen(int faction);             // an unsettled load of theirs gone to theft
   int  late_fee(const Contract &c, int crates);
   int  seize_cargo(int crates);    // most valuable first; returns count
   void damage_hull(int amount, std::string why);
