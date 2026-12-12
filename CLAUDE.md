@@ -247,6 +247,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `burial.cpp` | Churchyard burials (`burials_tick`, `burial_turn`, `burial_plot`), headstones and grave robbing (`grave_interact`, `finish_dig_grave`) |
 | `live_world.cpp` | History in play: `season_tick`, `world_turn`, `world_changed` (map, people, voided work) |
 | `story.cpp` | Faction storylines: targets, `make_story_quest` (5 chapters x 7 kinds), `story_offer`, `track_story` (QUEST_REACH), `story_chapter_done`, `story_finale` |
+| `camera.cpp` | The camera: `render_photo` (first-person ASCII raycast of where you face), `draw_photo`, `take_photo`, `photo_album`, `use_camera`, photo save lines (6.29) |
 | `testmode.cpp` | Scripted-run report (`Game::script_report` -> log.txt) and `{map:..}` dump (`Game::script_command`) |
 | `ships.cpp` | Ships about their business: vessels with crew on deck - `ships_tick` (spawn, sail, carry crew, board, despawn), `spawn_ship`, `ship_tiles`/`ship_covering`/`ship_at`, `ship_hostile`/`crew_enemy`/`faction_of`, `ship_provoked`, `ship_talk`, `ship_interact` (strip), `ship_hull_hit`/`ship_sink` |
 | `climate.cpp` | Weather (`weather_tick`, `weather_now`), air temperature, body heat/wetness per part (`body_tick`), cold/heat damage, HUD line (`climate_hud`) |
@@ -1265,6 +1266,39 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   throttle, cash). log.txt contract lines show lost/pay/late/thief/standing. A `.` may not end
   the turn (spare AP) - use `..` before checking per-turn effects.
 
+### 6.29 The camera (camera.cpp, 2026-12-12)
+- Item `camera` (tool; misc goods / behind counters 2%, outfitter tools page for settlers,
+  traders, faith, medics $60). `a` with it: no photos yet -> takes one; else a menu (take /
+  look through). Photos live on `Game::photos` (cap `PHOTO_MAX` 60; `next_photo` numbers them).
+- Facing: `face_dx/face_dy`, set by every `player_move`; at the helm the boat's heading.
+- `render_photo` -> `Photo` (96x30 cells: `ch` printable ASCII or 1-6 = drawn patterns full/
+  dark/med/light/upper-half/dot, `rgb` fg, `bg` per-cell background). Raycaster: DDA per column
+  (`classify` tile -> floor / wall slab (height from terrain `height`, furniture that blocks) /
+  fence (posts+rails) / glass (frame + see-through pane, tints what's behind, `gd`) / bush /
+  tree sprite); ground cast from the terrain under each row (grass, sand, water waves, decks,
+  pier, floors, fire, snow); ceiling indoors. Projection: K = W*0.379 (cells 1:2), FOV 0.66, eye
+  0.85, wall 1.6. Creatures are billboards with a depth buffer; detail by projected height: glyph
+  < 2.5 rows, stick art < 6, else a silhouette sampled per cell (`biped/quad/rabbit/crab/orb`).
+  `look_for` dresses people by role and faction type (guards' looks follow tiles.cpp
+  `outfit_for` loosely), zombies by kind, dogs/wolves, rabbits, crabs, the blinker, sea vessels.
+  A short subject (< 0.9) in the middle of the shot tilts the camera down.
+- Sky: dots thickening and paling to the horizon over a dim per-cell background tint of the
+  sky's colour (the user wants characters on a tinted background, never solid colour blocks);
+  sun (by sunrise/sunset), moon by phase, stars, clouds (outlines filled with `:` / `%`), gulls,
+  lightning, distant land from the world map along each column's bearing. Weather: clear, cloudy,
+  fog, drizzle/rain/thunder, snow/blizzard; particles have a random depth and draw only in
+  front of what's there. Sight distance = `get_light_level` (fade to haze). Night (daylight <
+  0.25) flashes: near things lit, nearest overexposed, the rest dark, vignette; rain/snow catch
+  it, fog glares back.
+- Screens: after a shot "Enter keep / n name it / d throw it away" (100 AP; the flash wakes
+  sleepers within 6); album: < > browse, n name, d delete. Caption `PHOTO #n · name · date`
+  (dots drawn as pixels; the GDI font is ASCII). Default name: harbor / settlement / island /
+  "Open sea".
+- Saved: optional `PHOTOS next n` then one line each (`photo_save_line`: number, name, when, w,
+  h, flash, chars as hex, fg colour runs, bg colour runs), after ADRIFT.
+- Test commands: `{photo:name}` takes one and screenshots it, `{face:dx,dy}`, `{mon:name,dx,dy}`
+  spawns a creature, `{weather:n}` (0-7, 6000 turns), `{clock:h}` runs the clock to that hour.
+
 ## 7. Keybindings (data/keybindings.txt)
 
 Movement hjklyubn / numpad / arrows; `.` wait; `,` pick up; `o` open; `C` close; `s` smash; `e` interact;
@@ -1288,7 +1322,8 @@ stats, skills, traits, inventory...) / cash, last_port, nav_target, weather / co
 optional `CLIMATE weather until band (heat wet clock) x7` / optional `FLEET` / optional `BUILT` /
 optional `YOURS` / optional `LIVE world_season live_events nstale tiles...` / optional
 `GRAVES n (x y inscription)...` / optional `BURIED n (x y turn)...` / optional `PRACTICE` /
-optional `MENDING` / optional `GIVERS n (x y marked)...` / optional `PEOPLE2 n (x y known age male name)...` (old `PEOPLE` loads) / `END`.
+optional `MENDING` / optional `GIVERS n (x y marked)...` / optional `PEOPLE2 n (x y known age male name)...` (old `PEOPLE` loads) / ... / optional `ADRIFT` /
+optional `PHOTOS` / `END`.
 - Strings: `save_str`/`load_str` (spaces -> `|`, empty -> `~`).
 - Optional/late blocks are tag-peeked so older saves load. Peek with `in >> std::ws; in.peek()` on the
   tag's first letter - NOT tellg/seekg: on Windows text-mode streams the seek-back drifts and corrupts

@@ -261,6 +261,25 @@ struct Perf_timer
 };
 std::string perf_phase_name(int p);
 
+// camera.cpp: a photo is a first-person ASCII projection, kept on the camera
+#define PHOTO_W 96
+#define PHOTO_H 30
+#define PHOTO_MAX 60
+struct Photo
+{
+  int number;
+  std::string name;
+  std::string when;
+  int w, h;
+  bool flash;
+  std::vector<unsigned char> ch;     // printable ASCII, or 1-6: drawn patterns
+  std::vector<unsigned int> rgb;     // 0xRRGGBB per cell
+  std::vector<unsigned int> bg;      // background per cell (the sky's tint)
+  Photo() : number(0), w(0), h(0), flash(false) {}
+};
+std::string photo_save_line(const Photo &ph);
+bool photo_load_line(std::istream &in, Photo &ph);
+
 // climate.cpp: the weather (values are saved)
 enum Weather_kind { WEATHER_CLEAR = 0, WEATHER_CLOUDY, WEATHER_FOG, WEATHER_DRIZZLE,
                     WEATHER_RAIN, WEATHER_THUNDER, WEATHER_SNOW, WEATHER_BLIZZARD,
@@ -560,6 +579,16 @@ public:
   int repair_tool_kind(Item &tool);         // 0 guns, 1 blades, 2 the rest; -1 none
   void repair_gear(int kind);
   void name_item();                          // a with a permanent marker
+// camera.cpp
+  std::vector<Photo> photos;                 // on your camera (saved: PHOTOS)
+  int next_photo;                            // number the next one gets
+  int face_dx, face_dy;                      // the way you last moved: the camera looks there
+  Photo render_photo();
+  void draw_photo(const Photo &ph, const std::string &footer);
+  bool take_photo(bool ask);
+  void photo_album(int start);
+  void use_camera();                         // a with a camera
+  std::string photo_place_name();
   bool pick_lock(Tripoint door);             // e on a locked door
   void finish_pick_lock();
   bool crime_lock;                           // property_crime: you're at their lock

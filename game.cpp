@@ -35,6 +35,9 @@ Game::Game()
   crime_colours = false;
   at_helm = false;
   steer_hx = steer_hy = 0;
+  next_photo = 1;
+  face_dx = 0;
+  face_dy = -1;
   throttle = 0;
   boat_way = 0;
   last_rough = 0;
@@ -889,6 +892,10 @@ there.<c=/>", map->get_name(player->pos).c_str());
       }
       if (it.is_real() && it.get_name() == "permanent marker") {
         name_item();
+        break;
+      }
+      if (it.is_real() && it.get_name() == "camera") {
+        use_camera();                        // camera.cpp
         break;
       }
       if (it.is_real() && repair_tool_kind(it) >= 0) {   // screwdriver, whetstone, hammer
@@ -1906,6 +1913,10 @@ void Game::player_move(int xdif, int ydif)
     return;
   }
 
+  if (xdif || ydif) {                 // Snakeskin: the camera looks this way
+    face_dx = xdif;
+    face_dy = ydif;
+  }
   int newx = player->pos.x + xdif, newy = player->pos.y + ydif;
   Entity* ent = entities.entity_at(newx, newy, player->pos.z);
   std::string tername = map->get_name(newx, newy, player->pos.z);

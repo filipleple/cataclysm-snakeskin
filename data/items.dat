@@ -5496,6 +5496,16 @@ tool
 done
 
 tool
+  name: camera
+  description:
+    A battered digital camera with a flash, its screen scratched but working.
+  done
+  glyph: [ dkgray black
+  weight: 2
+  volume: 2
+done
+
+tool
   name: lock pick
   description:
     A set of thin steel picks and a tension wrench in a leather roll.

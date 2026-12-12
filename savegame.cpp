@@ -549,6 +549,10 @@ bool Game::save_game()
     }
     out << "\n";
   }
+  if (!photos.empty()) {                     // optional: photos on your camera
+    out << "PHOTOS " << next_photo << " " << photos.size() << "\n";
+    for (int i = 0; i < photos.size(); i++) out << photo_save_line(photos[i]) << "\n";
+  }
   out << "END\n";
   out.close();
   return true;
@@ -1139,6 +1143,19 @@ bool Game::load_game(std::string world_name)
       ad.cargo = load_str(in);
       in >> ad.value >> ad.from >> ad.to >> ad.faction;
       adrift[Point(x, y)] = ad;
+    }
+  }
+  photos.clear();
+  next_photo = 1;
+  in >> std::ws;
+  if (in.peek() == 'P') {                    // optional: PHOTOS
+    std::string pt;
+    int n = 0;
+    in >> pt >> next_photo >> n;
+    for (int i = 0; i < n; i++) {
+      Photo ph;
+      if (!photo_load_line(in, ph)) break;
+      photos.push_back(ph);
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

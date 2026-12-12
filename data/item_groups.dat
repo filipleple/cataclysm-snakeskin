@@ -113,11 +113,11 @@ done
 
 # From the weird consumer items aisle at pharmacies!
 name: items_misc_goods
-  items: w:20 broom / w:8 permanent marker / w:4 showerhead / w:4 wrench / w:3 screwdriver / w:16 batteries / w:14 lighter / w:3 cotton gloves / w:6 cotton hat / w:3 dumbbell / w:5 Get What You Need / w:5 Think of England / w:5 Dirty Little Secret / w:8 50 Weeks to Live
+  items: w:20 broom / w:8 permanent marker / w:4 showerhead / w:4 wrench / w:3 screwdriver / w:16 batteries / w:14 lighter / w:3 cotton gloves / w:6 cotton hat / w:3 dumbbell / w:5 Get What You Need / w:5 Think of England / w:5 Dirty Little Secret / w:8 50 Weeks to Live / w:2 camera
 done
 
 name: items_behind_counter
-  items: w:5 aspirin / w:6 permanent marker / w:20 cigarettes / w:10 batteries / w:15 lighter
+  items: w:5 aspirin / w:6 permanent marker / w:20 cigarettes / w:10 batteries / w:15 lighter / w:2 camera
 done
 
 name: items_hard_drugs

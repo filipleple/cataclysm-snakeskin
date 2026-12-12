@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cctype>
 #include "map.h"
+#include "monster.h"
 #include "item_type.h"
 #include "skill.h"
 
@@ -626,6 +627,42 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       f.set_uid(get_furniture_uid());
       map->add_furniture(f, Tripoint(player->pos.x + atoi(a[1].c_str()),
                                      player->pos.y + atoi(a[2].c_str()), player->pos.z));
+    }
+  }
+  if (cmd == "mon" && player && map) {     // {mon:zombie,2,0}: a creature there
+    std::vector<std::string> a;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    Monster_type* type = a.size() == 3 ? MONSTER_TYPES.lookup_name(a[0]) : NULL;
+    if (!type && !a.empty()) type = MONSTER_TYPES.lookup_partial_name(a[0]);
+    if (type && a.size() == 3) {
+      Monster* mon = new Monster(type);
+      mon->pos = Tripoint(player->pos.x + atoi(a[1].c_str()),
+                          player->pos.y + atoi(a[2].c_str()), player->pos.z);
+      entities.add_entity(mon);
+      script_note("mon: " + type->name);
+    } else {
+      script_note("mon: no such creature " + arg);
+    }
+  }
+  if (cmd == "face") {                     // {face:-1,0}: the way the camera looks
+    int x = 0, y = 0;
+    if (sscanf(arg.c_str(), "%d,%d", &x, &y) == 2 && (x || y)) { face_dx = x; face_dy = y; }
+  }
+  if (cmd == "weather") {                  // {weather:4}: rain for the next while
+    weather = atoi(arg.c_str());
+    weather_until = time.get_turn() + 6000;
+  }
+  if (cmd == "clock") {                    // {clock:23}: on to that hour
+    int h = atoi(arg.c_str()) % 24;
+    for (int i = 0; i < 14400 && time.get_hour() != h; i++) time += 1;
+  }
+  if (cmd == "photo" && player) {          // {photo:name}: take one, screenshot it
+    if (take_photo(false)) {
+      draw_photo(photos.back(), "");
+      script_shot(arg);
+      script_note("photo: #" + std::to_string(photos.back().number) + " " + photos.back().name);
     }
   }
   if (cmd == "raid" && player) {           // {raid}: the nearest gang sends a boat
