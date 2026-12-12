@@ -701,7 +701,7 @@ Photo Game::render_photo()
       CELL(r, c).fg = mixc(mixc(sk0, sk1, t), BG, v2 * 0.25f);
     }
   }
-  if (!inside) {                // past where the ground cast reaches: haze down to the horizon
+  {                             // past where the ground cast reaches: haze down to the horizon
     for (int r = hz; r < PH; r++) {
       for (int c = 0; c < PW; c++) {
         CELL(r, c).bg = mixc(BG, sk1, (w_fog ? 0.42f : 0.3f) * std::max(0.0f, 1 - (r - hz) / 3.0f));
@@ -976,8 +976,9 @@ Photo Game::render_photo()
           if (!post && !rail) continue;
           ch = post ? (lv < 2 ? GL_FULL : '|') : '=';
         } else if (s.tl.kind == T_GLASS) {
-          bool frame = hv < 0.2f || hv > 0.85f || s.u < 0.08f || s.u > 0.92f ||
-                       fabs(s.u - 0.5f) < 0.04f || fabs(hv - 0.55f) < 0.025f;
+          // a slim frame: sill, head and jambs, the rest glass
+          float jamb = std::max(0.03f, 0.5f / std::max(1.0f, KP / s.d));   // never under a cell
+          bool frame = hv < 0.12f || hv > 0.93f || s.u < jamb || s.u > 1 - jamb;
           ch = lv < 3 ? GL_FULL : GL_DARK;          // painted frame
           col = mixc(s.side ? 0xB4B2A9 : 0xD3D1C7, BG, std::min(0.6f, s.d / 14));
           if (!frame) {                            // the pane: what's beyond shows through
@@ -985,7 +986,6 @@ Photo Game::render_photo()
             float gl = s.u + hv * 0.6f;
             bool glint = fabs(gl - 0.75f) < 0.05f && !night;
             k.fg = mixc(k.fg, 0x85B7EB, glint ? 0.55f : 0.15f);
-            k.bg = mixc(k.bg, 0x185FA5, 0.12f);
             if (glint && k.ch == ' ') { k.ch = GL_LIGHT; k.fg = 0x85B7EB; }
             k.gd = std::min(k.gd, s.d);
             continue;
@@ -1105,9 +1105,9 @@ Photo Game::render_photo()
       continue;
     }
     if (hr >= 6) {
-      int lv = ty < 5 ? 0 : 1;
+      int lv = ty < 8 ? 0 : 1;
       const unsigned char shade[2] = { GL_FULL, GL_DARK };
-      float dim = clampf((ty - 1.5f) * 0.06f, 0, 0.3f);
+      float dim = clampf((ty - 2.5f) * 0.04f, 0, 0.25f);
       int top = (int)floor(botY - hr * 1.16f), half = (int)ceil(half_width(L) * L.h * cpu) + 1;
       for (int r = std::max(0, top); r < std::min(PH, (int)ceil(botY)); r++) {
         for (int c = std::max(0, (int)floor(scx - half)); c <= std::min(PW - 1, (int)ceil(scx + half)); c++) {
@@ -1296,6 +1296,9 @@ Photo Game::render_photo()
         if (got >= 0) ph.bg[i] = (unsigned int)got;
       }
     }
+  }
+  for (int i = 0; i < PW * PH; i++) {          // the glass's own faint blue over what's beyond it
+    if (g[i].gd < INF) ph.bg[i] = mixc(ph.bg[i], 0x185FA5, 0.12f);
   }
   ph.flash = flash;
 #undef CELL
