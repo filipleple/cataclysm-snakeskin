@@ -1300,6 +1300,15 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   "Open sea".
 - Saved: optional `PHOTOS next n` then one line each (`photo_save_line`: number, name, when, w,
   h, flash, chars as hex, fg colour runs, bg colour runs), after ADRIFT.
+- Buildings: ceilings are cast over indoor tiles and full-height walls/windows/doors (not stone
+  walls or fences) whether you're inside or not, so a room seen through a window or door has
+  its roof; from outside, a room's floor, ceiling and furniture are dimmed. Windows are slim
+  frames (sill, head, jambs) with see-through panes; a ray that went through glass skips the
+  wall tiles right beside that window (the wall is thin), else an angled look in showed the
+  wall's own inside face. Furniture slabs: edged boxes; shelves/racks: boards with goods.
+  No rain inside a room seen from outside, none indoors except past the glass.
+- Debug: `{raydbg:col}` logs what that screen column's ray meets and the column's cells;
+  `{names:r}` logs terrain names within r of you.
 - Test commands: `{photo:name}` takes one and screenshots it, `{face:dx,dy}`, `{mon:name,dx,dy}`
   spawns a creature, `{weather:n}` (0-7, 6000 turns), `{clock:h}` runs the clock to that hour.
 

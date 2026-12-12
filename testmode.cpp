@@ -650,6 +650,22 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     extern int PHOTO_TINT_ALL;
     PHOTO_TINT_ALL = atoi(arg.c_str());
   }
+  if (cmd == "raydbg") {
+    extern int PHOTO_DEBUG_COL;
+    PHOTO_DEBUG_COL = atoi(arg.c_str());
+  }
+  if (cmd == "names" && player && map) {   // {names:r}: terrain names within r, one line each
+    int r = atoi(arg.c_str());
+    for (int dy = -r; dy <= r; dy++) {
+      for (int dx = -r; dx <= r; dx++) {
+        Tile* t = map->get_tile(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+        if (!t || !t->terrain) continue;
+        std::string f = t->furniture.is_real() ? " + furniture" : "";
+        script_note("tile " + std::to_string(dx) + "," + std::to_string(dy) + " " +
+                    t->terrain->name + f);
+      }
+    }
+  }
   if (cmd == "face") {                     // {face:-1,0}: the way the camera looks
     int x = 0, y = 0;
     if (sscanf(arg.c_str(), "%d,%d", &x, &y) == 2 && (x || y)) { face_dx = x; face_dy = y; }

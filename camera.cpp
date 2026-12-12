@@ -21,6 +21,7 @@ extern int TERM_COLS, TERM_ROWS;
 std::string save_str(const std::string &s);
 std::string load_str(std::istream &in);
 
+int PHOTO_DEBUG_COL = -1;   // {raydbg:col}: log what that column's ray meets
 int PHOTO_TINT_ALL = 1;     // every cell gets a dim backdrop of its own colour ({tintall:0}: sky only)
 
 namespace {
@@ -519,7 +520,7 @@ struct Tile_look {
   int water;            // 0 no, 1 shallow, 2 deep
   bool indoors;
   int tree;
-  int tex;              // 0 plain, 1 boards, 2 stone, 3 brick/blocks
+  int tex;              // 0 plain, 1 boards, 2 stone, 3 brick/blocks, 4 furniture, 5 shelves
 };
 
 Tile_look classify(Tile* t)
@@ -559,6 +560,7 @@ Tile_look classify(Tile* t)
     L.h = furn_h / 100.0f * WALL;
     glyph fg = t->furniture.get_glyph();
     L.rgb = nc_rgb(fg.fg);
+    L.tex = 4;
     return L;
   }
   if (!solid || has(n, "banner") || has(n, "pennant") || has(n, "flag") || has(n, "standard")) {
@@ -578,7 +580,11 @@ Tile_look classify(Tile* t)
     return L;
   }
   L.kind = T_WALL;
-  if (has(n, "wood") || has(n, "log") || has(n, "plank") || has(n, "door") || has(n, "stockade")) L.tex = 1;
+  bool structure = has(n, "wall") || has(n, "door") || has(n, "column") || has(n, "palisade") ||
+                   has(n, "stockade") || n == "boulder" || n == "grave" || has(n, "rubble");
+  if (!structure && (has(n, "shel") || has(n, "rack") || has(n, "bookcase"))) L.tex = 5;
+  else if (!structure && L.indoors) L.tex = 4;
+  else if (has(n, "wood") || has(n, "log") || has(n, "plank") || has(n, "door") || has(n, "stockade")) L.tex = 1;
   else if (has(n, "stone") || n == "boulder") L.tex = 2;
   else if (has(n, "brick") || has(n, "concrete") || has(n, "wall")) L.tex = 3;
   L.stops = L.h > EYE + 0.1f && ter->has_flag(TF_OPAQUE);
@@ -854,6 +860,7 @@ Photo Game::render_photo()
     if (ry < 0) { sy = -1; sdy = (camy - my) * ddy; } else { sy = 1; sdy = (my + 1 - camy) * ddy; }
     std::vector<Slab> slabs;
     float stop_d = 30;
+    int glass_x = -999, glass_y = -999;
     for (int i = 0; i < 60; i++) {
       int side;
       float d;
@@ -887,10 +894,23 @@ Photo Game::render_photo()
         continue;
       }
       if (tl.kind == T_FLOOR) continue;
+      // through a window at an angle the ray runs on along the wall it sits in; the wall is
+      // thin, so the tiles beside the window aren't in the way of looking into the room
+      if (tl.kind == T_WALL && glass_x != -999 && abs(mx - glass_x) + abs(my - glass_y) == 1) {
+        glass_x = -999;
+        continue;
+      }
+      if (tl.kind == T_GLASS) { glass_x = mx; glass_y = my; }
       float u = side == 0 ? camy + d * ry : camx + d * rx;
       u -= floor(u);
       Slab sl = { d, tl.h, tl, side, u };
       slabs.push_back(sl);
+      if (c == PHOTO_DEBUG_COL && t && t->terrain) {
+        script_note("ray " + std::to_string(c) + ": " + t->terrain->name + " d " +
+                    std::to_string(d) + " kind " + std::to_string(tl.kind) + " tex " +
+                    std::to_string(tl.tex) + " h " + std::to_string(tl.h) + " at " +
+                    std::to_string(mx - player->pos.x) + "," + std::to_string(my - player->pos.y));
+      }
       if (tl.stops) { stop_d = d; zbuf[c] = d; break; }
     }
   // the ground, out to the first thing that stops the eye
@@ -937,23 +957,29 @@ Photo Game::render_photo()
         ch = h01(r, c, 3) < 0.5f ? '^' : '*';
         col = h01(r, c, 4) < 0.5f ? 0xEF9F27 : 0xFAC775;
       }
+      if (tl.indoors && !inside) col = mixc(col, BG, 0.35f);   // a room seen from outside is dimmer
       if ((winter || w_snow) && !tl.water && !tl.indoors && !deck && h01(r, c, 4) < 0.55f) {
         col = mixc(col, 0xF1EFE8, 0.7f);
       }
       Cell &k = CELL(r, c);
       k.ch = ch; k.fg = col; k.bg = BG; k.d = rd; k.gd = INF; k.sky = false;
     }
-  // a ceiling over you indoors
-    if (inside) {
+  // ceilings over indoor tiles: over you, or seen through a window or door from outside
+    {
       for (int r = 0; r < hz; r++) {
         float rd = KP * (WALL - EYE) / (hz - r - 0.5f);
         if (rd > stop_d) continue;
         int tx = (int)floor(camx + rd * rx), ty = (int)floor(camy + rd * ry);
         Tile* t = map->get_tile(tx, ty, z);
-        if (!t || !t->terrain || !t->terrain->has_flag(TF_INDOORS)) continue;
+        if (!t || !t->terrain) continue;
+        const std::string &tn = t->terrain->name;
+        bool roofed = t->terrain->has_flag(TF_INDOORS) ||
+                      ((has(tn, "wall") || tn == "window" || has(tn, "door")) && !has(tn, "stone wall") &&
+                       !has(tn, "fence") && t->terrain->height >= 100);
+        if (!roofed) continue;
         Cell &k = CELL(r, c);
         k.ch = ((int)floor((camx + rd * rx) * 2) % 2) ? '-' : '=';
-        k.fg = mixc(0x633806, BG, rd / 12);
+        k.fg = mixc(0x854F0B, BG, std::min(0.7f, rd / 16 + (inside ? 0 : 0.15f)));
         k.bg = BG; k.d = rd; k.sky = false;
       }
     }
@@ -965,6 +991,7 @@ Photo Game::render_photo()
       int lv = std::min(3, (int)(s.d / 3) + s.side);
       const unsigned char shade[4] = { GL_FULL, GL_DARK, GL_MED, GL_LIGHT };
       unsigned int base = s.side ? mixc(s.tl.rgb, BG, 0.2f) : s.tl.rgb;
+      if (s.tl.indoors && !inside) base = mixc(base, BG, 0.35f);   // inside a building, seen from out
       for (int r = t0; r <= b0; r++) {
         float hv = (bf - (r + 0.5f)) / std::max(0.01f, bf - tf);   // 0 bottom .. 1 top
         unsigned char ch = shade[lv];
@@ -994,6 +1021,21 @@ Photo Game::render_photo()
           ch = h01(r, c, 6) < 0.5f ? '%' : '"';
           col = h01(r, c, 7) < 0.5f ? s.tl.rgb : mixc(s.tl.rgb, BG, 0.3f);
           if (hv > 0.92f && h01(r, c, 8) < 0.5f) continue;
+        } else if (s.tl.tex == 5) {                          // shelves: boards with goods between
+          float sh = hv * 4.0f, fr = sh - floor(sh);
+          if (fr < 0.14f || s.u < 0.06f || s.u > 0.94f) { ch = GL_FULL; }
+          else {
+            float it = h01(floor(s.u * 7), floor(sh), 13);
+            if (it < 0.35f) {
+              const char gl[] = "[]=o#%&";
+              ch = (unsigned char)gl[(int)(h01(floor(s.u * 7), floor(sh), 14) * 7) % 7];
+              col = mixc(nc_rgb((nc_color)(1 + (int)(it * 40) % 15)), BG, 0.25f);
+            } else { ch = ' '; col = base; }
+          }
+        } else if (s.tl.tex == 4) {                          // a piece of furniture: edged, darker inside
+          bool edge = hv > 0.9f || s.u < 0.07f || s.u > 0.93f;
+          ch = edge ? GL_FULL : GL_MED;
+          if (!edge) col = mixc(base, BG, 0.3f);
         } else if (s.tl.tex == 1 && fmod(hv * 7.0f, 1.0f) < 0.12f) {
           col = mixc(base, BG, 0.45f);                       // board seams
         } else if (s.tl.tex >= 2) {
@@ -1212,6 +1254,7 @@ Photo Game::render_photo()
         k.fg = mixc(k.fg, 0xD85A30, dusk * 0.18f);
       }
       if (inside && !(k.gd < INF && pd > k.gd)) continue;   // indoors: only out past the glass
+      if (!inside && k.gd < INF && pd > k.gd) continue;     // outdoors: not in the room past it
       if (k.ch == GL_FULL || k.ch == GL_DARK) continue;   // a solid shape near by: no streaks across it
       auto under = [&]() { if (!k.part) { k.part = true; k.uch = k.ch; k.ufg = k.fg; } };
       if (w_rain && v < rain_dens && pd < k.d) {
@@ -1299,6 +1342,15 @@ Photo Game::render_photo()
   }
   for (int i = 0; i < PW * PH; i++) {          // the glass's own faint blue over what's beyond it
     if (g[i].gd < INF) ph.bg[i] = mixc(ph.bg[i], 0x185FA5, 0.12f);
+  }
+  if (PHOTO_DEBUG_COL >= 0) {
+    for (int r = 5; r < PH; r += 4) {
+      int i = r * PW + PHOTO_DEBUG_COL;
+      char b[160];
+      snprintf(b, sizeof(b), "cell %d,%d ch %d fg %06x bg %06x d %.2f gd %.2f sky %d part %d", r,
+               PHOTO_DEBUG_COL, ph.ch[i], ph.rgb[i], ph.bg[i], g[i].d, g[i].gd, g[i].sky, g[i].part);
+      script_note(b);
+    }
   }
   ph.flash = flash;
 #undef CELL
