@@ -646,6 +646,10 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       script_note("mon: no such creature " + arg);
     }
   }
+  if (cmd == "tintall") {                  // {tintall:0}: backdrop on the sky only
+    extern int PHOTO_TINT_ALL;
+    PHOTO_TINT_ALL = atoi(arg.c_str());
+  }
   if (cmd == "face") {                     // {face:-1,0}: the way the camera looks
     int x = 0, y = 0;
     if (sscanf(arg.c_str(), "%d,%d", &x, &y) == 2 && (x || y)) { face_dx = x; face_dy = y; }

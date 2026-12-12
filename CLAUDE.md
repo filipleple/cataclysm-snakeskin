@@ -1282,6 +1282,10 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   `look_for` dresses people by role and faction type (guards' looks follow tiles.cpp
   `outfit_for` loosely), zombies by kind, dogs/wolves, rabbits, crabs, the blinker, sea vessels.
   A short subject (< 0.9) in the middle of the shot tilts the camera down.
+- Backdrops (user's choice): every cell has a dim background of its own colour
+  (`PHOTO_TINT_ALL`, `{tintall:0}` = sky only); particles (rain, snow, flash drops, fog glare)
+  take the backdrop of what they cover, thin glyphs (`! | / \ '`) the nearest solid neighbour's,
+  and the tint is smoothed 3x3 so speckled ground isn't patchwork.
 - Sky: dots thickening and paling to the horizon over a dim per-cell background tint of the
   sky's colour (the user wants characters on a tinted background, never solid colour blocks);
   sun (by sunrise/sunset), moon by phase, stars, clouds (outlines filled with `:` / `%`), gulls,

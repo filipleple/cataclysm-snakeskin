@@ -21,6 +21,8 @@ extern int TERM_COLS, TERM_ROWS;
 std::string save_str(const std::string &s);
 std::string load_str(std::istream &in);
 
+int PHOTO_TINT_ALL = 1;     // every cell gets a dim backdrop of its own colour ({tintall:0}: sky only)
+
 namespace {
 
 const int PW = PHOTO_W, PH = PHOTO_H;
@@ -38,6 +40,9 @@ struct Cell {
   unsigned int bg;    // background: the sky's tint, or plain dark
   float d;            // distance of what's drawn here (INF: sky)
   float gd;           // distance of a window pane in front of it (INF: none)
+  bool part;          // a raindrop or flake was drawn over it
+  unsigned char uch;  // what was there before the particle
+  unsigned int ufg;
   bool sky;           // still open sky: the sky layer may draw here
 };
 
@@ -592,6 +597,7 @@ Photo Game::render_photo()
   std::vector<Cell> g(PW * PH);
   for (int i = 0; i < PW * PH; i++) {
     g[i].ch = ' '; g[i].fg = BG; g[i].bg = BG; g[i].d = INF; g[i].gd = INF; g[i].sky = true;
+    g[i].part = false; g[i].uch = ' '; g[i].ufg = BG;
   }
 #define CELL(r, c) g[(r) * PW + (c)]
 
@@ -1196,6 +1202,7 @@ Photo Game::render_photo()
           k.fg = mixc(k.fg, BG, 0.55f);
         }
         if (w_fog && (k.d >= INF || k.ch == ' ') && v < 0.4f * vig * vig) {
+          if (!k.part) { k.part = true; k.uch = ' '; k.ufg = BG; }   // glare: no backdrop of its own
           k.ch = v < 0.12f ? ':' : GL_DOT;
           k.fg = mixc(0x5F5E5A, 0xF1EFE8, vig * vig);
           k.d = INF;
@@ -1206,15 +1213,19 @@ Photo Game::render_photo()
       }
       if (inside && !(k.gd < INF && pd > k.gd)) continue;   // indoors: only out past the glass
       if (k.ch == GL_FULL || k.ch == GL_DARK) continue;   // a solid shape near by: no streaks across it
+      auto under = [&]() { if (!k.part) { k.part = true; k.uch = k.ch; k.ufg = k.fg; } };
       if (w_rain && v < rain_dens && pd < k.d) {
+        under();
         k.ch = v < rain_dens * 0.7f ? '/' : '\'';
         k.fg = flash ? mixc(0xF1EFE8, BG, std::min(0.8f, pd / FLASH_REACH)) : (night ? 0x185FA5 : 0x85B7EB);
       }
       if (w_snow && v < snow_dens && pd < k.d) {
+        under();
         k.ch = v < snow_dens * 0.33f ? '*' : '.';
         k.fg = flash ? mixc(0xFFFFFF, BG, std::min(0.8f, pd / FLASH_REACH)) : 0xF1EFE8;
       }
       if (flash && (w_rain || w_snow) && v > 0.994f && pd < k.d && pd < FLASH_REACH) {
+        under();
         k.ch = w_rain ? 'o' : '*';
         k.fg = 0xFFFFFF;
       }
@@ -1227,6 +1238,64 @@ Photo Game::render_photo()
     ph.ch[i] = g[i].ch;
     ph.rgb[i] = g[i].fg;
     ph.bg[i] = g[i].bg;
+  }
+  if (PHOTO_TINT_ALL) {
+    // the backdrop comes from the thing itself: under a raindrop, from what the drop covers;
+    // a thin glyph (railing, post, streak) takes it from the ground beside it
+    std::vector<int> tint(PW * PH, -1);
+    std::vector<bool> thin(PW * PH, false);
+    for (int i = 0; i < PW * PH; i++) {
+      if (g[i].bg != BG) continue;
+      unsigned char ch = g[i].part ? g[i].uch : g[i].ch;
+      unsigned int fg = g[i].part ? g[i].ufg : g[i].fg;
+      if (ch == ' ') continue;
+      thin[i] = strchr("!|/\\'", ch) != NULL && ch != 0;
+      tint[i] = (int)mixc(BG, fg, 0.28f);
+    }
+    // smooth it a little (3x3 over solid neighbours), so speckled ground isn't patchwork
+    std::vector<int> soft(PW * PH, -1);
+    for (int r = 0; r < PH; r++) {
+      for (int c = 0; c < PW; c++) {
+        int i = r * PW + c;
+        if (tint[i] < 0 || thin[i]) continue;
+        int sr = 0, sg = 0, sb = 0, n = 0;
+        for (int dr = -1; dr <= 1; dr++) {
+          for (int dc = -1; dc <= 1; dc++) {
+            int rr = r + dr, cc = c + dc;
+            if (rr < 0 || rr >= PH || cc < 0 || cc >= PW) continue;
+            int j = rr * PW + cc;
+            if (tint[j] < 0 || thin[j]) continue;
+            int w = (dr == 0 && dc == 0) ? 2 : 1;
+            sr += ((tint[j] >> 16) & 255) * w; sg += ((tint[j] >> 8) & 255) * w;
+            sb += (tint[j] & 255) * w; n += w;
+          }
+        }
+        soft[i] = ((sr / n) << 16) | ((sg / n) << 8) | (sb / n);
+      }
+    }
+    for (int r = 0; r < PH; r++) {
+      for (int c = 0; c < PW; c++) {
+        int i = r * PW + c;
+        if (tint[i] < 0) continue;
+        if (!thin[i]) { ph.bg[i] = (unsigned int)soft[i]; continue; }
+        // a thin glyph: the backdrop of the nearest solid neighbour, along the row first
+        int got = -1;
+        for (int k = 1; k <= 24 && got < 0; k++) {
+          for (int dr = 0; dr <= 1 && got < 0; dr++) {
+            for (int sgn = -1; sgn <= 1 && got < 0; sgn += 2) {
+              int rr = r + (dr ? sgn : 0);
+              for (int sc = -1; sc <= 1 && got < 0; sc += 2) {
+                int cc = c + (dr ? (k - 1) * sc : k * sc);
+                if (rr < 0 || rr >= PH || cc < 0 || cc >= PW) continue;
+                int j = rr * PW + cc;
+                if (soft[j] >= 0) got = soft[j];
+              }
+            }
+          }
+        }
+        if (got >= 0) ph.bg[i] = (unsigned int)got;
+      }
+    }
   }
   ph.flash = flash;
 #undef CELL
