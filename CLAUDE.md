@@ -1284,11 +1284,16 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   A short subject (< 0.9) in the middle of the shot tilts the camera down.
 - Backdrops (user's choice): every cell has a dim background of its own colour
   (`PHOTO_TINT_ALL`, `{tintall:0}` = sky only); particles (rain, snow, flash drops, fog glare)
-  take the backdrop of what they cover, thin glyphs (`! | / \ '`) the nearest solid neighbour's,
+  take the backdrop of what they cover; creature/tree/boat art characters (`Cell::spr`) get a
+  stronger backdrop of their own colour (45%, not smoothed); thin glyphs (`! | / \ '`) the nearest solid neighbour's,
   and the tint is smoothed 3x3 so speckled ground isn't patchwork.
 - Sky: dots thickening and paling to the horizon over a dim per-cell background tint of the
   sky's colour (the user wants characters on a tinted background, never solid colour blocks);
-  sun (by sunrise/sunset), moon by phase, stars, clouds (outlines filled with `:` / `%`), gulls,
+  sun (by sunrise/sunset), moon by phase, stars, clouds (generated, not stamped: `cloud()` grows
+  cumulus from 2-5 puffs on a flat base, stratus streaks, wide banks; outline chars from each
+  cell's own edges, `:`/`%` fill at a per-cloud density, lit top / darker belly, smaller and
+  flatter toward the horizon, bearings spread evenly round the compass; overcast = 40 pale-rimmed
+  banks and streaks), gulls,
   lightning, distant land from the world map along each column's bearing. Weather: clear, cloudy,
   fog, drizzle/rain/thunder, snow/blizzard; particles have a random depth and draw only in
   front of what's there. Sight distance = `get_light_level` (fade to haze). Night (daylight <

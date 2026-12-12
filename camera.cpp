@@ -42,6 +42,7 @@ struct Cell {
   float d;            // distance of what's drawn here (INF: sky)
   float gd;           // distance of a window pane in front of it (INF: none)
   bool part;          // a raindrop or flake was drawn over it
+  bool spr;           // a character of a creature's, tree's or boat's art
   unsigned char uch;  // what was there before the particle
   unsigned int ufg;
   bool sky;           // still open sky: the sky layer may draw here
@@ -603,7 +604,7 @@ Photo Game::render_photo()
   std::vector<Cell> g(PW * PH);
   for (int i = 0; i < PW * PH; i++) {
     g[i].ch = ' '; g[i].fg = BG; g[i].bg = BG; g[i].d = INF; g[i].gd = INF; g[i].sky = true;
-    g[i].part = false; g[i].uch = ' '; g[i].ufg = BG;
+    g[i].part = false; g[i].uch = ' '; g[i].ufg = BG; g[i].spr = false;
   }
 #define CELL(r, c) g[(r) * PW + (c)]
 
@@ -816,26 +817,99 @@ Photo Game::render_photo()
       stamp(b, 2 + (int)(h01(i, 3, 4) * 5), gull, 1, 0xD3D1C7, 0, 0);
     }
   }
-  const char* cs[] = { "  .--.  ", ".(    ).", "(___.___)" };
-  const char* cb[] = { "     .--.      ", "  .-(    ).--. ", ".(   .   (    )", "(___.__)___.___)" };
+  // Clouds, each grown from overlapping puffs; the outline comes from its own edges
   unsigned int cl = night ? 0x5F5E5A : mixc(0xF1EFE8, 0xF5C4B3, dusk);
   int day = time.get_day();
   float drift = minute * 0.08f;
+  // kind 0 cumulus (puffs on a flat base), 1 stratus (a long thin streak), 2 bank (wide and deep)
+  auto cloud = [&](float bear, int row, int w, int h, int kind, float sd, unsigned int col,
+                   unsigned char fill, float dens) {
+    int c0 = Local::col_of(bear, face_deg);
+    if (c0 == -999) return;
+    row -= tilt;
+    int left = c0 - w / 2;
+    float px[6], py[6], rx[6], ry[6];
+    int np = kind == 1 ? 0 : 2 + (int)(h01(sd, 1, 31) * 4);
+    for (int p = 0; p < np; p++) {
+      px[p] = w * (0.12f + 0.76f * h01(sd, p, 32));
+      rx[p] = w * (0.12f + 0.16f * h01(sd, p, 33)) + 1.0f;
+      ry[p] = h * (0.45f + 0.6f * h01(sd, p, 34));
+      py[p] = h - ry[p] * (0.55f + 0.3f * h01(sd, p, 35));
+    }
+    auto inside = [&](int x, int y) -> bool {
+      if (x < 0 || x >= w || y < 0 || y >= h) return false;
+      float fx = x + 0.5f, fy = y + 0.5f;
+      if (kind == 1) {                       // a streak, ragged at its ends and along its edge
+        float a = w * 0.08f * (1 + 2 * h01(sd, y, 36)), b = w * (1 - 0.08f * (1 + 2 * h01(sd, y, 37)));
+        return fx > a && fx < b && !(y == 0 && h01(sd, x / 3, 38) < 0.3f);
+      }
+      float bx = (fx - w * 0.5f) / (w * 0.47f), by = (fy - h) / (h * 0.5f);
+      if (bx * bx + by * by < 1) return true;            // the base
+      for (int p = 0; p < np; p++) {
+        float a = (fx - px[p]) / rx[p], b = (fy - py[p]) / ry[p];
+        if (a * a + b * b < 1) return true;
+      }
+      return false;
+    };
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        if (!inside(x, y)) continue;
+        bool up = inside(x, y - 1), dn = inside(x, y + 1), lf = inside(x - 1, y), rt = inside(x + 1, y);
+        float shade = (float)y / std::max(1, h - 1);            // lit on top, darker underneath
+        unsigned int ec = mixc(col, BG, 0.05f + 0.3f * shade);
+        unsigned int ic = mixc(col, BG, 0.25f + 0.35f * shade);
+        float v = h01(sd + x, y, 39);
+        unsigned char ch;
+        unsigned int ccol = ec;
+        if (!up) {
+          if (!lf || !rt) ch = '.';
+          else if (kind == 1) ch = v < 0.6f ? '-' : '~';
+          else ch = v < 0.55f ? '-' : (v < 0.8f ? '.' : '\'');
+          ccol = mixc(col, 0xFFFFFF, night ? 0 : 0.15f);
+        }
+        else if (!lf) ch = !dn ? '(' : (v < 0.7f ? '(' : '/');
+        else if (!rt) ch = !dn ? ')' : (v < 0.7f ? ')' : '\\');
+        else if (!dn) ch = kind == 1 ? '-' : (v < 0.75f ? '_' : '.');
+        else {
+          ccol = ic;
+          ch = v < dens ? fill : (v < dens + 0.15f ? '.' : ' ');
+        }
+        SKYPUT(row + y, left + x, ch, ccol);
+      }
+    }
+  };
   if (w_clear || w_cloudy) {
-    int n = w_clear ? 7 : 12;
+    int n = w_clear ? 14 : 30;
     unsigned int col = w_cloudy ? mixc(cl, 0x888780, 0.3f) : cl;
     for (int i = 0; i < n; i++) {
-      float b = h01(i, day, 21) * 360 + drift;
-      bool big = h01(i, day, 22) < (w_cloudy ? 0.6f : 0.3f);
-      stamp(b, 1 + (int)(h01(i, day, 23) * 6), big ? cb : cs, big ? 4 : 3, col, ':', mixc(col, BG, 0.3f));
+      float sd = i * 7.13f + day * 3.7f;
+      float b = (i + h01(i, day, 21)) * 360.0f / n + h01(day, 5, 20) * 360 + drift;
+      int row = (int)(h01(i, day, 23) * (hz + tilt - 4));
+      float nearf = 1 - 0.55f * row / std::max(1, hz + tilt);   // lower in the sky: further off
+      float kr = h01(i, day, 22);
+      int kind = kr < 0.25f ? 1 : (kr < (w_cloudy ? 0.65f : 0.85f) ? 0 : 2);
+      int w = (int)((kind == 1 ? 14 + 22 * h01(i, day, 24) : kind == 2 ? 20 + 18 * h01(i, day, 24)
+                                                                  : 7 + 14 * h01(i, day, 24)) * nearf);
+      int h = kind == 1 ? 1 + (h01(i, day, 25) < 0.4f) : (int)((kind == 2 ? 4 + 3 * h01(i, day, 25)
+                                                                          : 2 + 2.5f * h01(i, day, 25)) * nearf);
+      h = std::max(1, h);
+      unsigned char fill = h01(i, day, 26) < 0.5f ? ':' : '%';
+      cloud(b, row, std::max(4, w), h, kind, sd, col, fill, 0.45f + 0.4f * h01(i, day, 27));
     }
   }
   if (overcast) {
-    unsigned int c1 = night ? 0x444441 : w_snow ? 0xD3D1C7 : 0x888780, c2 = mixc(c1, BG, 0.4f);
-    for (int k = 0; k < 17; k++) {
-      float b = k * 22 + drift;
-      stamp(b, k % 2 ? 2 : 0, cb, 4, k % 3 ? c1 : c2, '%', c2);
-      stamp(b + 11, k % 2 ? 5 : 3, cb, 4, c2, ':', mixc(c2, BG, 0.3f));
+    // overcast: pale rims over dark bellies, so the banks stand out from the grey
+    unsigned int c1 = night ? 0x5F5E5A : w_snow ? 0xF1EFE8 : 0xD3D1C7;
+    for (int k = 0; k < 40; k++) {
+      float sd = k * 5.31f + day * 2.9f;
+      float b = (k + 0.9f * h01(k, day, 41)) * 9.0f + h01(day, 6, 20) * 360 + drift;
+      int row = (int)(h01(k, day, 42) * (hz + tilt - 2)) - 1;
+      float nearf = 1 - 0.5f * std::max(0, row) / std::max(1, hz + tilt);
+      int kind = h01(k, day, 43) < 0.35f ? 1 : 2;
+      int w = (int)((kind == 1 ? 18 + 24 * h01(k, day, 44) : 22 + 24 * h01(k, day, 44)) * nearf);
+      int h = kind == 1 ? 1 + (h01(k, day, 45) < 0.5f) : std::max(2, (int)((3 + 4 * h01(k, day, 45)) * nearf));
+      unsigned int col = mixc(c1, BG, 0.05f + 0.2f * h01(k, day, 46));
+      cloud(b, row, w, h, kind, sd, col, h01(k, day, 47) < 0.6f ? '%' : ':', 0.55f + 0.35f * h01(k, day, 48));
     }
   }
   if (wx == WEATHER_THUNDER && h01(seed, 1, 2) < 0.35f) {
@@ -1075,6 +1149,7 @@ Photo Game::render_photo()
       if (ty >= zbuf[c] || ty >= CELL(r, c).d) return;
       Cell &k = CELL(r, c);
       k.ch = ch; k.fg = fg; k.bg = BG; k.d = ty; k.sky = false;
+      k.spr = ch > GL_DOT;
     };
     float rpu = KP / ty, cpu = PW / (2 * FOV * ty);
     if (s.kind == 1) {
@@ -1292,8 +1367,9 @@ Photo Game::render_photo()
       unsigned char ch = g[i].part ? g[i].uch : g[i].ch;
       unsigned int fg = g[i].part ? g[i].ufg : g[i].fg;
       if (ch == ' ') continue;
-      thin[i] = strchr("!|/\\'", ch) != NULL && ch != 0;
-      tint[i] = (int)mixc(BG, fg, 0.28f);
+      bool art = g[i].spr && !g[i].part;
+      thin[i] = !art && strchr("!|/\\'", ch) != NULL && ch != 0;
+      tint[i] = (int)mixc(BG, fg, art ? 0.45f : 0.28f);     // art: a backdrop near its own colour
     }
     // smooth it a little (3x3 over solid neighbours), so speckled ground isn't patchwork
     std::vector<int> soft(PW * PH, -1);
@@ -1301,13 +1377,14 @@ Photo Game::render_photo()
       for (int c = 0; c < PW; c++) {
         int i = r * PW + c;
         if (tint[i] < 0 || thin[i]) continue;
+        if (g[i].spr && !g[i].part) { soft[i] = tint[i]; continue; }
         int sr = 0, sg = 0, sb = 0, n = 0;
         for (int dr = -1; dr <= 1; dr++) {
           for (int dc = -1; dc <= 1; dc++) {
             int rr = r + dr, cc = c + dc;
             if (rr < 0 || rr >= PH || cc < 0 || cc >= PW) continue;
             int j = rr * PW + cc;
-            if (tint[j] < 0 || thin[j]) continue;
+            if (tint[j] < 0 || thin[j] || (g[j].spr && !g[j].part && j != i)) continue;
             int w = (dr == 0 && dc == 0) ? 2 : 1;
             sr += ((tint[j] >> 16) & 255) * w; sg += ((tint[j] >> 8) & 255) * w;
             sb += (tint[j] & 255) * w; n += w;
