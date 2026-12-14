@@ -66,7 +66,7 @@ done
 name: std_beach_whales
 type: beach
 base_terrain: beach sand
-item_group: 20 . = items_beach
+item_group: 75 . = items_beach
 map:
 .........................
 .........................
@@ -100,7 +100,7 @@ name: pool1_beach_whales
 type: beach
 base_terrain: beach sand
 weight: 15
-item_group: 20 . = items_beach
+item_group: 75 . = items_beach
 tile: b = shallow salt water
 tile: c = shallow salt water / beach sand
 tile: d = w:1 shallow salt water / w:2 beach sand
@@ -137,7 +137,7 @@ name: pool2_beach_whales
 type: beach
 base_terrain: beach sand
 weight: 15
-item_group: 20 . = items_beach
+item_group: 75 . = items_beach
 tile: b = shallow salt water
 tile: c = shallow salt water / beach sand
 tile: d = w:1 shallow salt water / w:2 beach sand
@@ -174,7 +174,7 @@ name: pool3_beach_whales
 type: beach
 base_terrain: beach sand
 weight: 15
-item_group: 20 . = items_beach
+item_group: 75 . = items_beach
 tile: b = shallow salt water
 tile: c = shallow salt water / beach sand
 tile: d = w:1 shallow salt water / w:2 beach sand
@@ -211,7 +211,7 @@ name: boulder_beach_whales
 type: beach
 base_terrain: w:50 beach sand / w:3 rubble / w:1 boulder
 weight: 10
-item_group: 20 . = items_beach
+item_group: 75 . = items_beach
 map:
 .........................
 .........................

@@ -534,6 +534,9 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   std::map<std::string, Tile_ref>::iterator it =
     TS.ids.find(id + "@center");
+// Some multitiles (the pool table) have only a few pieces and no centre
+  if (it == TS.ids.end()) it = TS.ids.find(id + "@end_piece");
+  if (it == TS.ids.end()) it = TS.ids.find(id + "@corner");
   if (it != TS.ids.end()) {          // multitile
     std::string piece;
     int rot;
@@ -2081,8 +2084,16 @@ void Game::draw_tiles_view()
         continue;
       }
       if (t->furniture.is_real()) {
-        draw_thing("furniture", t->furniture.get_name(),
-                   t->furniture.get_glyph(), px, py);
+// Furniture joins its own kind next door (a pool table two tiles long)
+        std::string fname = t->furniture.get_name();
+        int fmask = 0;
+        for (int d = 0; d < 4; d++) {
+          Tile* n = map->get_tile(tx + dx[d], ty + dy[d], z);
+          if (n && n->furniture.is_real() && n->furniture.get_name() == fname) {
+            fmask |= (1 << d);
+          }
+        }
+        draw_thing("furniture", fname, t->furniture.get_glyph(), px, py, fmask);
       } else if (!t->items.empty()) {
         Item &it = t->items.back();
         draw_thing("item", it.get_name(), it.top_glyph(), px, py);
