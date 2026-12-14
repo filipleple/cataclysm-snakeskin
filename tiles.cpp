@@ -2097,12 +2097,15 @@ void Game::draw_tiles_view()
         float fy = (a.y - SUBMAP_SIZE / 2) / (float)SUBMAP_SIZE;
         int wx = (int)floor(fx), wy = (int)floor(fy);
         float ax = fx - wx, ay = fy - wy;
+// a firmer edge: the change happens over the middle 40% between tile centres
+        ax = std::max(0.0f, std::min(1.0f, (ax - 0.3f) / 0.4f));
+        ay = std::max(0.0f, std::min(1.0f, (ay - 0.3f) / 0.4f));
         float r = (1 - ax) * (1 - ay) * worldmap->roughness(wx, wy) +
                   ax * (1 - ay) * worldmap->roughness(wx + 1, wy) +
                   (1 - ax) * ay * worldmap->roughness(wx, wy + 1) +
                   ax * ay * worldmap->roughness(wx + 1, wy + 1);
         if (r < 0.05f) continue;
-        int alpha = (int)(r * 62);          // heavy ~62, storm ~124
+        int alpha = r <= 1 ? (int)(r * 120) : 120 + (int)((r - 1) * 75);  // heavy 120, storm 195
         int px = ox + cx * TW_DRAW, py = oy + cy * TH_DRAW;
         for (int yy = 0; yy < TH_DRAW; yy++) {
           for (int xx = 0; xx < TW_DRAW; xx++) {

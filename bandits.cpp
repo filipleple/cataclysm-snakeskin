@@ -64,11 +64,20 @@ int Game::merchant_owner(Point here)
   return best;
 }
 
-bool Game::spawn_merchant(int faction)
+// A merchant lugger: a real ship out of the nearest harbor of theirs, sailing
+// in from over the horizon (or, for the debug key, a few tiles off)
+bool Game::spawn_merchant(int faction, bool close)
 {
-  if (!spawn_sea_monster_offscreen("merchant lugger")) return false;   // she sails in
-  merchant_faction[last_sea_spawn] = faction;
-  return true;
+  History &h = worldmap->history;
+  Point here = player_world_tile();
+  int best = -1, best_d = 9999;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &st = h.settlements[s];
+    if (st.state != SETTLEMENT_ALIVE || st.faction != faction) continue;
+    int d = rl_dist(here, st.pos);
+    if (d < best_d) { best_d = d; best = s; }
+  }
+  return best != -1 && spawn_ship(SHIP_TRADER, best, close, true);
 }
 
 // Every turn, for each merchant in the water: run from bandits, wander

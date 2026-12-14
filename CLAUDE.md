@@ -459,7 +459,14 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Genus `bandits` friendly to the player iff home kind is bandits and standing with the gang at that
   spot (`faction_at`, else your own gang) > -20; then `is_islander` is true (talk, HUD green). Lair gate
   posts spawn `bandit rifleman` instead of `guard`.
-- Merchant lugger (monster `merchant lugger`, genus the sea, never hostile; `merchant_faction[uid]` =
+- Merchant lugger (2026-12-14): now a real ship (`spawn_merchant` -> `spawn_ship(SHIP_TRADER, s,
+  close, lugger=true)`, cutter hull, settler + guard; `Ship_info::lugger/hailed/sighted`). She
+  sails in from off-screen ("standing toward you" when first seen), steers for you while you're
+  aboard within 40 (bandits: runs within 14), and `lugger_hail` pops up only once she's seen and
+  alongside (hull distance 2; bandits 1): water, bandages, MG rounds (if mounted), `t` her goods
+  (outfitter of her home), `r` rob (she turns angry and runs). No hull patch. The old sea.cpp
+  "trader's lugger" popup encounter now spawns one too. Old notes on the monster version follow.
+- (old) Merchant lugger (monster `merchant lugger`, genus the sea, never hostile; `merchant_faction[uid]` =
   nearest non-lair harbor's faction within 40 lg). Sea encounter weight 10 (30 for bandits); bandits get
   no raider skiffs. Non-bandits: she sails to you; bandits: she runs within 14. Alongside (hull distance
   <= 1, once): popup buy water/bandages/hull patch or `r` rob (unarmed: 50% beaten off; armed = boat gun

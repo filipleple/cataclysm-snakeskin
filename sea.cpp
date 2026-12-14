@@ -243,11 +243,7 @@ void Game::sea_encounter()
                     w_trader + w_merchant);
 
   if ((roll -= w_merchant) <= 0) {
-    if (spawn_merchant(owner) && spawn_seen()) {     // out of sight: you don't know
-      add_msg("A merchant lugger out of %s is under sail %s.",
-              h.factions[owner].name.c_str(), bandit ?
-              "- and her crew have seen you" : "nearby");
-    }
+    spawn_merchant(owner);         // she sails in; you'll see her come
     return;
   }
 
@@ -345,42 +341,7 @@ void Game::sea_encounter()
     return;
   }
   if ((roll -= w_trader) <= 0) {
-    draw_all();
-    long ch = popup_getkey("A trader's lugger comes alongside, her master "
-                           "grinning.\n\"Short of anything, friend?\"\n\n"
-                           "  a) 3 bottles of water   $14\n"
-                           "  b) 2 bandages           $18\n"
-                           "  c) patch 10 hull        $45\n"
-                           "  d) 50 machine gun rounds $55\n\n"
-                           "  You have $%d.   Any other key: wave them off",
-                           cash);
-    int cost = 0;
-    if (ch == 'a') cost = 14;
-    else if (ch == 'b') cost = 18;
-    else if (ch == 'c') cost = 45;
-    else if (ch == 'd' && boat.guns_mg) cost = 55;
-    if (cost == 0) {
-      add_msg("The lugger sheers off.");
-      return;
-    }
-    if (cash < cost) {
-      add_msg("\"Come back when you've the money.\" The lugger sheers off.");
-      return;
-    }
-    cash -= cost;
-    if (ch == 'a' || ch == 'b') {
-      Item_type* t = ITEM_TYPES.lookup_name(ch == 'a' ? "water" : "bandages");
-      for (int i = 0; t && i < (ch == 'a' ? 3 : 2); i++) {
-        Item it(t);
-        it.prep_for_generation();
-        if (!player->add_item(it)) map->add_item(it, player->pos);
-      }
-    } else if (ch == 'c') {
-      boat.hull = std::min(boat.hull_max, boat.hull + 10);
-    } else {
-      boat.mg_ammo += 50;
-    }
-    add_msg("You pay the trader $%d. \"Fair winds.\"", cost);
+    if (owner != -1) spawn_merchant(owner);   // a trader's lugger comes to hail you
     return;
   }
 

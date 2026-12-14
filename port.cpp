@@ -238,8 +238,8 @@ void Game::generate_board(int s)
     if (t == s || d.state != SETTLEMENT_ALIVE ||
         h.factions[d.faction].type == FACTION_BANDITS ||
         h.factions[fac].war_since[d.faction] != -1 ||
-        rl_dist(here.pos, d.pos) > 150) {
-      continue;
+        rl_dist(here.pos, d.pos) > (boat.exists ? 60 + boat.cls * 30 : 150)) {
+      continue;                          // a skiff's board keeps to 60 lg
     }
     if (boat.exists && !sea_reachable(here.pos, d.pos, 1)) {
       continue;                          // Snakeskin: past seas your boat can't take

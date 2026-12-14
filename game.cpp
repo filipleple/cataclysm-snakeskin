@@ -2676,9 +2676,8 @@ active items!");
         break;
       }
       int owner = merchant_owner(player_world_tile());
-      if (spawn_sea_monster("merchant lugger", 1, 2)) {
-        merchant_faction[last_sea_spawn] = owner;
-        add_msg("A merchant lugger appears.");
+      if (owner != -1 && spawn_merchant(owner, true)) {
+        add_msg("(debug) A merchant lugger appears.");
       }
     } break;
 
@@ -4320,7 +4319,7 @@ void Game::list_around()
         w.putstr_n(2, 3 + k, mons[i].col, c_black, half - 4, "%s", mons[i].text.c_str());
       }
       if (i < things.size()) {
-        w.putstr_raw(half + 2, 3 + k, things[i].col, c_black, things[i].text.substr(0, half - 4));
+        w.putstr_n(half + 2, 3 + k, things[i].col, c_black, half - 4, "%s", things[i].text.c_str());
       }
     }
     if (mons.empty()) w.putstr_n(2, 3, c_dkgray, c_black, half - 4, "nothing");

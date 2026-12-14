@@ -26,6 +26,11 @@ namespace {
 const char* SHIP_NAME[SHIP_KIND_MAX] = { "fishing boat", "trading ship", "patrol boat",
                                          "nomad boat", "bandit boat" };
 
+const char* ship_word(const Ship_info &si)
+{
+  return si.lugger ? "merchant lugger" : SHIP_NAME[si.kind];
+}
+
 // The cardinal heading nearest a direction (hulls draw clean on the four
 // headings; ships edge sideways for the rest)
 void heading_to(float dx, float dy, int &hx, int &hy)
@@ -162,7 +167,7 @@ void Game::ship_provoked(int id)
       change_standing(si.faction, -10, false);
       add_grudge(si.faction, GRUDGE_BLOOD);
     }
-    add_msg("<c=yellow>Shouts carry across the water from the %s.<c=/>", SHIP_NAME[si.kind]);
+    add_msg("<c=yellow>Shouts carry across the water from the %s.<c=/>", ship_word(si));
   }
   for (int i = 0; i < si.crew.size(); i++) {
     Entity* e = entities.lookup_uid(si.crew[i]);
@@ -251,7 +256,7 @@ void Game::ship_hull_hit(Tripoint local, int damage)
   if (si.hull <= 0) {
     ship_sink(id, player_acting);
   } else if (before * 2 > si.hull_max && si.hull * 2 <= si.hull_max) {
-    add_msg("<c=yellow>The %s is holed and settling.<c=/>", SHIP_NAME[si.kind]);
+    add_msg("<c=yellow>The %s is holed and settling.<c=/>", ship_word(si));
   }
 }
 
@@ -276,7 +281,7 @@ void Game::ship_sink(int id, bool by_you)
     made++;
   }
   if (player_sees(c)) {                  // out of sight, you don't know
-    add_msg("<c=yellow>The %s goes down%s.%s<c=/>", SHIP_NAME[si.kind],
+    add_msg("<c=yellow>The %s goes down%s.%s<c=/>", ship_word(si),
             si.crew.empty() ? "" : " with all hands",
             made > 0 ? " Crates bob up where she sank." : "");
   }
@@ -291,7 +296,7 @@ void Game::ship_sink(int id, bool by_you)
 
 // A new ship of this kind out of settlement s: out of sight (or, for the
 // debug key, a few tiles off), crewed, bound somewhere
-bool Game::spawn_ship(int kind, int s, bool close)
+bool Game::spawn_ship(int kind, int s, bool close, bool lugger)
 {
   History &h = worldmap->history;
   const int N = MAP_SIZE * SUBMAP_SIZE;
@@ -311,6 +316,7 @@ bool Game::spawn_ship(int kind, int s, bool close)
   si.best_d = 999999;
   si.hx = 1;
   si.hy = 0;
+  si.lugger = lugger;
   switch (kind) {
     case SHIP_FISHER: si.cls = one_in(3) ? 2 : 0; break;   // trawler or skiff
     case SHIP_TRADER: si.cls = one_in(2) ? 3 : 1; break;   // coaster or cutter
@@ -318,6 +324,7 @@ bool Game::spawn_ship(int kind, int s, bool close)
     case SHIP_NOMAD:  si.cls = 2; break;
     default:          si.cls = 0; break;
   }
+  if (lugger) si.cls = 1;                   // a lugger is cutter-sized
   si.hull = si.hull_max = hull_for(si.cls);
 // Her crew
   std::vector<std::string> crew;
@@ -481,7 +488,7 @@ void Game::ships_tick()
     if (si.crew.empty() && !si.derelict) {
       si.derelict = true;
       if (player_sees(to_local(si.pos))) {
-        add_msg("The %s drifts, nobody left at her helm.", SHIP_NAME[si.kind]);
+        add_msg("The %s drifts, nobody left at her helm.", ship_word(si));
       }
     }
     std::vector<Tripoint> cur = ship_tiles(lp, si, si.hx, si.hy);
@@ -491,7 +498,7 @@ void Game::ships_tick()
     }
     if ((lp.x < 8 || lp.y < 8 || lp.x >= N - 8 || lp.y >= N - 8 ||
          d > sight + (si.ashore.empty() ? 30 : 70)) && on_ship != id && !si.owned &&
-        !si.fetch) {
+        !si.fetch && !(si.lugger && !si.hailed && d <= 60)) {
       remove_ship(id);                        // over the horizon
       continue;
     }
@@ -561,11 +568,33 @@ void Game::ships_tick()
         return;                               // the map moved under everyone
       }
     }
+// A merchant lugger: you see her come, and she hails you once she's alongside
+// (a bandit has to run her down first)
+    bool bandit_me = (home_kind() == FACTION_BANDITS);
+    if (si.lugger && !si.derelict) {
+      bool seen = false;
+      for (int i = 0; i < cur.size() && !seen; i++) seen = player_sees(cur[i]);
+      if (seen && !si.sighted) {
+        si.sighted = true;
+        if (!si.hailed) {
+          add_msg("A merchant lugger out of %s is standing %s you.",
+                  h.settlements[si.home].name.c_str(),
+                  bandit_me ? "away from" : "toward");
+        }
+      }
+      if (seen && !si.hailed && !si.angry && !hostile && aboard &&
+          d <= (bandit_me ? 1 : 2)) {
+        lugger_hail(id);
+        if (!ships.count(id)) continue;
+      }
+    }
+    bool hailing = si.lugger && !si.hailed && !si.angry && !bandit_me && aboard && d <= 40;
+    bool running = si.lugger && !si.hailed && bandit_me && d <= 14;
 // Sailing
     if (si.derelict || (turn < si.next_move && !si.fetch) || !si.ashore.empty()) {
       continue;
     }
-    int speed = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT) ? 1 : 2;
+    int speed = (si.kind == SHIP_PATROL || si.kind == SHIP_BANDIT || hailing) ? 1 : 2;
     si.next_move = turn + speed;
     Tripoint a = si.pos;
     bool there = rl_dist(Point(a.x, a.y), si.dest) <= 3;
@@ -590,9 +619,12 @@ void Game::ships_tick()
       }
     }
     float dx, dy;
-    if (si.fetch) {                           // coming for you
+    if (si.fetch || hailing) {                // coming for you
       dx = player->pos.x - lp.x;
       dy = player->pos.y - lp.y;
+    } else if (running) {                     // a bandit's boat: crowd on sail
+      dx = lp.x - player->pos.x;
+      dy = lp.y - player->pos.y;
     } else if (hostile && fights && d <= 30) {       // after you
       dx = player->pos.x - lp.x;
       dy = player->pos.y - lp.y;
@@ -670,7 +702,7 @@ void Game::ships_tick()
       if (si.pos == a) {
         if (++si.fetch_stuck >= 25) {
           si.fetch = false;
-          add_msg("The %s can't get any closer, and sails on.", SHIP_NAME[si.kind]);
+          add_msg("The %s can't get any closer, and sails on.", ship_word(si));
         }
       } else {
         si.fetch_stuck = 0;
@@ -751,7 +783,7 @@ void Game::ships_tick()
 std::string Game::ship_label(const Ship_info &si)
 {
   if (si.owned) return "the " + si.stored.name;
-  return std::string("the abandoned ") + SHIP_NAME[si.kind];
+  return std::string("the abandoned ") + ship_word(si);
 }
 
 // ---- Landing parties
@@ -824,7 +856,7 @@ void Game::land_crew(int id)
     std::string who = si.faction >= 0 ? worldmap->history.factions[si.faction].name :
                                         std::string("the crew");
     add_msg("<c=ltred>%s leap ashore from the %s.<c=/>", capitalize(who).c_str(),
-            SHIP_NAME[si.kind]);
+            ship_word(si));
   }
 }
 
@@ -879,6 +911,68 @@ bool Game::crew_return(Monster* m)
 }
 
 // c on one of her crew: hail her
+// A merchant lugger alongside: trade with her, or rob her
+void Game::lugger_hail(int id)
+{
+  Ship_info &si = ships[id];
+  History &h = worldmap->history;
+  bool bandit = (home_kind() == FACTION_BANDITS);
+  si.hailed = true;
+  std::string from = h.settlements[si.home].name;
+  std::string owner = si.faction >= 0 ? h.factions[si.faction].name : std::string("nobody you know");
+  std::stringstream m;
+  if (bandit) {
+    m << "You run down the merchant lugger out of " << from << ". Her crew stand "
+         "at the rail, watching you.\n\n";
+  } else {
+    m << "A merchant lugger out of " << from << " (" << owner << ") comes "
+         "alongside, her master grinning.\n\"Short of anything, friend?\"\n\n";
+  }
+  m << "  a) 3 bottles of water    $14\n"
+       "  b) 2 bandages            $18\n";
+  if (boat.guns_mg) m << "  c) 50 machine gun rounds $55\n";
+  m << "  t) look over her goods\n"
+       "  r) rob her\n\n"
+       "  You have $" << cash << ".   Any other key: let her go";
+  draw_all();
+  long ch = popup_getkey("%s", m.str().c_str());
+// Whatever happens, she goes on her way after
+  si.dest = si.goal.x >= 0 ? si.goal : Point(si.pos.x + rng(-300, 300), si.pos.y + rng(-300, 300));
+  si.goal = Point(-1, -1);
+  si.best_d = 999999;
+  if (ch == 'r' || ch == 'R') {
+    rob_merchant(NULL, si.faction);
+    si.angry = true;                          // she runs, and her guard remembers
+    return;
+  }
+  if (ch == 't' || ch == 'T') {
+    outfitter_menu(si.home);
+    erase();
+    return;
+  }
+  int cost = (ch == 'a') ? 14 : (ch == 'b') ? 18 : (ch == 'c' && boat.guns_mg) ? 55 : 0;
+  if (cost == 0) {
+    add_msg("The lugger stands off.");
+    return;
+  }
+  if (cash < cost) {
+    add_msg("\"Come back when you've the money.\" The lugger stands off.");
+    return;
+  }
+  cash -= cost;
+  if (ch == 'c') {
+    boat.mg_ammo += 50;
+  } else {
+    Item_type* t = ITEM_TYPES.lookup_name(ch == 'a' ? "water" : "bandages");
+    for (int i = 0; t && i < (ch == 'a' ? 3 : 2); i++) {
+      Item it(t);
+      it.prep_for_generation();
+      if (!player->add_item(it)) map->add_item(it, player->pos);
+    }
+  }
+  add_msg("You pay $%d. \"Fair winds.\"", cost);
+}
+
 void Game::ship_talk(Entity* crewman)
 {
   if (!crew_ship.count(crewman->uid) || !ships.count(crew_ship[crewman->uid])) {
@@ -887,7 +981,7 @@ void Game::ship_talk(Entity* crewman)
   Ship_info &si = ships[crew_ship[crewman->uid]];
   History &h = worldmap->history;
   if (ship_hostile(si)) {
-    add_msg("The %s's crew answer with curses.", SHIP_NAME[si.kind]);
+    add_msg("The %s's crew answer with curses.", ship_word(si));
     return;
   }
   std::string from = h.settlements[si.home].name;
@@ -895,7 +989,7 @@ void Game::ship_talk(Entity* crewman)
   bool trades = (si.kind == SHIP_TRADER || si.kind == SHIP_NOMAD);
   bool fish = (si.kind == SHIP_FISHER);
   std::stringstream menu;
-  menu << "The " << SHIP_NAME[si.kind] << " out of " << from << " (" << fac <<
+  menu << "The " << ship_word(si) << " out of " << from << " (" << fac <<
           ") hails you back.\n\n  a) Ask for news\n";
   if (trades) menu << "  b) Trade\n";
   if (fish) menu << "  b) Buy fish (3 for $9)\n";
@@ -1102,7 +1196,7 @@ bool Game::ship_interact()
     }
   }
   std::stringstream ss;
-  ss << "You strip the " << SHIP_NAME[si.kind] << " of everything worth having";
+  ss << "You strip the " << ship_word(si) << " of everything worth having";
   if (crates > 0) ss << ", and swing " << crates << (crates == 1 ? " crate" : " crates") <<
                   " of her cargo into your hold";
   if (floated > 0) ss << "; her cargo goes over the side in crates";

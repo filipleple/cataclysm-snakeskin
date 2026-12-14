@@ -226,6 +226,7 @@ linedraw += '_';
 
     std::string word = text.substr(pos, next_break - pos);
     int word_length = word.length();
+    std::string tag_before = color_tag;   // colour in force where this word starts
 
     if (next_tag < next_break) { // Subtract the color tag's length.
       size_t another_tag;
@@ -251,7 +252,7 @@ linedraw += '_';
       line += "-";
 //debugmsg("Pushing -%s-", line.c_str());
       ret.push_back(line);
-      line = color_tag;
+      line = tag_before;
 //debugmsg("Fresh line [%s]", line.c_str());
       pos += chars_left - 1; // Land on the letter "replaced" by "-"
       line_length = 0;
@@ -272,7 +273,7 @@ linedraw += '_';
         } else { // Too long!  So start a new line.
 //debugmsg("Pushing ^%s^", line.c_str());
           ret.push_back(line);
-          line = color_tag; // Always start with the current color tag.
+          line = tag_before; // the colour this word started in, not where it ends
           if (!word.empty() && (word[0] == ' ' || word[0] == '\n')) {
             word = word.substr(1);
             if (word_length > 1) {

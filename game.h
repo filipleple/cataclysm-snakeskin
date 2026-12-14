@@ -243,6 +243,9 @@ struct Ship_info
   Boat stored;                    // ...and everything about her
   bool recall;                    // the landing party is heading back aboard
   int shore_quiet;                // turns the landing party hasn't seen you
+  bool lugger = false;            // a merchant lugger: comes to hail you (runs from bandits)
+  bool hailed = false;            // ...and has, or has been caught
+  bool sighted = false;           // you've seen her
 };
 
 // Snakeskin: where the time goes in a turn (test reports read it)
@@ -609,7 +612,8 @@ public:
   bool crew_return(Monster* m);          // a recalled crewman's turn: back aboard
   void land_crew(int id);                // put her fighters ashore near you
   bool shore_tile(Tripoint p);           // dry, open ground a man can stand on
-  bool spawn_ship(int kind, int settlement, bool close);
+  bool spawn_ship(int kind, int settlement, bool close, bool lugger = false);
+  void lugger_hail(int id);
   std::vector<std::string> describe_tile(Tripoint pos, int range);
   void draw_selector(std::vector<Tripoint> &path, Tripoint target,
                      bool show_path, int minx, int miny, int maxx, int maxy);
@@ -811,7 +815,7 @@ public:
   std::vector<std::pair<int, int> > story_marks;   // load: quest index -> chapter
   bool gang_friendly_at(Tripoint local);
   int  merchant_owner(Point here);
-  bool spawn_merchant(int faction);
+  bool spawn_merchant(int faction, bool close = false);
   void merchant_tick(Entity* ent, int d, bool &gone);
   void rob_merchant(Entity* ent, int faction);
   void merchant_sunk(Entity* ent);

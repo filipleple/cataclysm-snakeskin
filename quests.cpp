@@ -846,6 +846,7 @@ void Game::pay_quest(const Quest &q, const std::string &line)
   History &h = worldmap->history;
   if (q.target_place == -2) {             // the first boat
     boat = Boat();
+    boards.clear();      // boards drawn up boatless knew nothing of what she can reach
     if (!place_boat_near_player()) {
       boat.exists = true;
       boat.pos = to_absolute(player->pos);
