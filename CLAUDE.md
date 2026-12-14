@@ -418,6 +418,19 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   rails on open edges; at diagonals rails are skipped and corner diamonds fill gaps).
 - Guns fire from their own deck tiles. Paint 1-7 (items "tin of X paint").
 
+### 6.7b Rafts and buying a boat (2026-12-14)
+- `BOAT_RAFT` (= 4, appended to `BOAT_CLASSES`; `NUM_BOAT_CLASSES` stays 4 = what yards build):
+  hull 25, hold 2, no mounts, length 3 beam 1, move cost 95. Construction `log raft` (harbor:
+  6 logs, 4 rope, cutting 1, 180 min, `needs: raft` = a water tile and no boat) ->
+  `Game::launch_raft` (berth within 8 of the spot). Drawn in `draw_vessel` as logs with
+  lashings, no helm sprite. Shipyards won't upgrade a raft (trade it in). Anything that sums
+  class numbers must use `boat_rank(cls)` (raft = 0): seaworthiness, board range, tribute, yard
+  work prices.
+- `buy_boat_menu` (shipyard `y` with no boat): used skiff $350 (`boat_price`), the other
+  classes at list price, x the yard's standing %. The skiff job's reward when you already own a
+  real boat is $150 instead (a raft is replaced by the Gull). Test commands `{cash:n}`,
+  `{goto:shore}` (dry tile beside deep water).
+
 ### 6.8 Economy and quests
 - Contracts: pay = crates*value*20% + dist*crates + 15 (traders +25%); deadline = dist*TURNS_PER_LEAGUE*2
   + 1h; fast bonus +20%; missed deadline = interest, then theft (6.28). Hold mirrored as items (`cargo.cpp`).

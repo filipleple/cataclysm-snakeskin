@@ -25,6 +25,7 @@
 
 int boat_beam(int cls)
 {
+  if (cls == BOAT_RAFT) return 1;
   return cls >= 3 ? 3 : cls >= 2 ? 2 : 1;
 }
 

@@ -470,6 +470,17 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     why = "Your boat's in the way.";
     return false;
   }
+  if (job.needs == "raft") {
+    if (boat.exists) {
+      why = "You've a boat already.";
+      return false;
+    }
+    if (!map->has_flag(TF_WATER, p) || ter == "wooden pier") {
+      why = "A raft is lashed together at the water's edge.";
+      return false;
+    }
+    return true;
+  }
   if (job.needs == "water") {
     if (!map->has_flag(TF_WATER, p) || ter == "wooden pier") {
       why = "A pier goes out over water.";
@@ -669,8 +680,9 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
         w.putstr_n(x, y++, c_ltgray, c_black, wd, "Makes: %d %s",
                    j.result_count, j.result.c_str());
       }
-      if (!j.terrain.empty() || !j.furniture.empty() || !j.yields.empty()) {
-        std::string on = j.needs == "water" ? "over water" :
+      if (!j.terrain.empty() || !j.furniture.empty() || !j.yields.empty() ||
+          j.needs == "raft") {
+        std::string on = j.needs == "water" || j.needs == "raft" ? "over water" :
                          j.needs == "window" ? "on a window" :
                          j.needs == "door_frame" ? "in a door frame" :
                          j.needs == "hole" ? "on a pit" :
@@ -686,7 +698,8 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "stone_wall" ? "on a stone wall" :
                          j.needs == "wood_floor" ? "on a plank floor" :
                                                        "on open ground";
-        std::string res = !j.terrain.empty() ? j.terrain :
+        std::string res = j.needs == "raft" ? "a raft of your own" :
+                          !j.terrain.empty() ? j.terrain :
                           !j.furniture.empty() ? j.furniture : "cleared";
         w.putstr_n(x, y++, c_ltgray, c_black, wd, "Where: %s   Leaves: %s",
                    on.c_str(), res.c_str());
@@ -916,6 +929,11 @@ void Game::finish_work()
       return;
     }
     use_job_components(j);
+    if (j.needs == "raft") {
+      launch_raft(work.target);
+      job_practice(player, j, job_xp(j, 4 + j.minutes / 5));
+      return;
+    }
     Tile* t = map->get_tile(work.target);
     if (!j.terrain.empty()) {
       Terrain* ter = TERRAIN.lookup_name(j.terrain);
@@ -954,6 +972,27 @@ void Game::finish_work()
   } else if (work.kind == WORK_REMOVE) {
     finish_part_work(false);
   }
+}
+
+// The raft is done: she's your boat now, afloat where you built her
+void Game::launch_raft(Tripoint where)
+{
+  boat = Boat();
+  boat.cls = BOAT_RAFT;
+  boat.name = "Raft";
+  boat.deck.clear();
+  boat.recompute();
+  boat.hull = boat.hull_max;
+  int hx = where.x - player->pos.x, hy = where.y - player->pos.y;
+  boat.headx = hx > 0 ? 1 : hx < 0 ? -1 : 0;
+  boat.heady = hy > 0 ? 1 : hy < 0 ? -1 : 0;
+  if (boat.headx == 0 && boat.heady == 0) boat.headx = 1;
+  boat.exists = true;
+  boards.clear();
+  if (!berth_near(where, 8) && !place_boat_near_player()) {
+    boat.pos = to_absolute(where);
+  }
+  add_msg("<c=ltgreen>You lash the last log and push the raft out. She floats.<c=/>");
 }
 
 // A hostile in sight stops the work (nothing's used up)

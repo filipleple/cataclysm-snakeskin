@@ -30,8 +30,16 @@ const Boat_class BOAT_CLASSES[] = {
   { "trawler", 130,  14,  2,    5,  55,  1600,
     "sturdy fishing boat with a deep hold" },
   { "coaster", 220,  26,  3,    7,  64,  4200,
-    "slow freighter - huge hold, thick hull" }
+    "slow freighter - huge hold, thick hull" },
+  { "raft",     25,   2,  0,    3,  95,     0,      // BOAT_RAFT: built, not bought
+    "lashed logs - slow, wet, gets you off the island" }
 };
+
+int boat_price(int cls)
+{
+  if (cls == 0) return 350;              // a used skiff
+  return BOAT_CLASSES[cls].price;
+}
 const int NUM_BOAT_CLASSES = 4;
 
 const int MAX_PLATING = 3, MAX_ENGINE = 2, MAX_HOLD = 2;
@@ -115,6 +123,70 @@ int Boat::speed_rating()
 
 // ---------------------------------------------------------------------------
 
+// No boat at all: the yard will sell you one outright
+void Game::buy_boat_menu(int s, int price_pct)
+{
+  extern int TERM_COLS, TERM_ROWS;
+  Window w(0, 0, TERM_COLS, TERM_ROWS);
+  History &h = worldmap->history;
+  std::string note;
+  nc_color note_col = c_yellow;
+  while (true) {
+    w.clear();
+    put(w, 1, 0, c_ltblue, "SHIPYARD - " + h.settlements[s].name);
+    put(w, 1, 1, c_ltgray, "\"No boat? We'll find you one.\"");
+    put(w, 1, 3, c_yellow, "Cash $" + num(cash) +
+        (price_pct != 100 ? "    (prices " + std::string(price_pct < 100 ?
+         "discounted " : "marked up ") + num(abs(price_pct - 100)) + "%)" : ""));
+    put(w, 1, 5, c_white, "BOATS FOR SALE");
+    int y = 6;
+    for (int k = 0; k < NUM_BOAT_CLASSES; k++) {
+      const Boat_class &nc = BOAT_CLASSES[k];
+      int price = boat_price(k) * price_pct / 100;
+      put(w, 3, y, c_ltgray, num(k + 1) + ") " + (k == 0 ? "used " : "") + nc.name +
+          ": hull " + num(nc.hull) + ", hold " + num(nc.hold) + ", " + num(nc.mounts) +
+          (nc.mounts == 1 ? " mount" : " mounts") + ", speed " + num(5000 / nc.move_cost));
+      put(w, 60, y, price > cash ? c_dkgray : c_green, "$" + num(price));
+      w.putstr_n(70, y++, c_dkgray, c_black, TERM_COLS - 71, "%s", nc.desc);
+    }
+    if (!note.empty()) put(w, 1, y + 1, note_col, note);
+    put(w, 1, TERM_ROWS - 1, c_dkgray, "number: buy   Esc: back");
+    w.refresh();
+    long ch = input();
+    note = "";
+    if (ch == KEY_ESC || ch == 'q') return;
+    if (ch < '1' || ch >= '1' + NUM_BOAT_CLASSES) continue;
+    int k = ch - '1';
+    int price = boat_price(k) * price_pct / 100;
+    if (cash < price) {
+      note = "You can't afford a " + std::string(BOAT_CLASSES[k].name) + ".";
+      continue;
+    }
+    if (!query_yn("Buy the %s%s for $%d?", k == 0 ? "used " : "",
+                  BOAT_CLASSES[k].name, price)) {
+      continue;
+    }
+    Boat nb;
+    nb.cls = k;
+    nb.name = (k == 0) ? "Gull" : "Tern";
+    nb.recompute();
+    nb.hull = nb.hull_max;
+    nb.invested = 0;
+    Boat old = boat;
+    boat = nb;
+    if (!place_boat_near_player()) {
+      boat = old;
+      note = "\"There's no water here to put her in.\"";
+      continue;
+    }
+    cash -= price;
+    boards.clear();                        // job boards redo what she can reach
+    add_msg("<c=ltgreen>You buy the %s, a %s, for $%d. She's moored just offshore.<c=/>",
+            boat.name.c_str(), BOAT_CLASSES[k].name, price);
+    return;
+  }
+}
+
 void Game::shipyard_menu(int s, bool black_market, int price_pct)
 {
   Window w(0, 0, 80, 25);
@@ -124,7 +196,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
 
   while (true) {
     const Boat_class &bc = BOAT_CLASSES[boat.cls];
-    int mult = 100 + 60 * boat.cls;    // bigger boats cost more to work on
+    int mult = 100 + 60 * boat_rank(boat.cls);    // bigger boats cost more to work on
     int cost_plate  = 120 * (boat.plating + 1) * mult / 100 * price_pct / 100;
     int cost_engine = 200 * (boat.engine + 1) * mult / 100 * price_pct / 100;
     int cost_hold   = 150 * (boat.hold_level + 1) * mult / 100 * price_pct / 100;
@@ -157,7 +229,11 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
 
     int y = 5;
     bool free_mount = boat.mounts_used() < boat.mounts;
-    if (!black_market) {
+    bool raft = (boat.cls == BOAT_RAFT);
+    if (raft && !black_market) {
+      put(w, 1, y++, c_white, "WORK ON YOUR BOAT");
+      put(w, 3, y++, c_dkgray, "\"Nothing we can do with logs and rope. Trade her in.\"");
+    } else if (!black_market) {
       put(w, 1, y++, c_white, "WORK ON YOUR BOAT");
       if (boat.plating < MAX_PLATING) {
         put(w, 3, y++, c_ltgray, std::string("a) ") +
@@ -202,7 +278,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
           continue;
         }
         const Boat_class &nc = BOAT_CLASSES[k];
-        int price = nc.price * price_pct / 100;
+        int price = boat_price(k) * price_pct / 100;
         put(w, 3, y, c_ltgray, num(k + 1) + ") " + nc.name + ": hull " +
             num(nc.hull) + ", hold " + num(nc.hold) + ", " + num(nc.mounts) +
             (nc.mounts == 1 ? " mount" : " mounts") + ", speed " +
@@ -230,21 +306,21 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
     }
     int spend = -1;
     std::string what;
-    if (!black_market && ch == 'a' && boat.plating < MAX_PLATING) {
+    if (!black_market && !raft && ch == 'a' && boat.plating < MAX_PLATING) {
       if (cash >= cost_plate) {
         what = PLATING_NAMES[boat.plating];
         spend = cost_plate;
         boat.plating++;
         boat.invested += cost_plate;
       }
-    } else if (!black_market && ch == 'b' && boat.engine < MAX_ENGINE) {
+    } else if (!black_market && !raft && ch == 'b' && boat.engine < MAX_ENGINE) {
       if (cash >= cost_engine) {
         what = ENGINE_NAMES[boat.engine];
         spend = cost_engine;
         boat.engine++;
         boat.invested += cost_engine;
       }
-    } else if (!black_market && ch == 'c' && boat.hold_level < MAX_HOLD) {
+    } else if (!black_market && !raft && ch == 'c' && boat.hold_level < MAX_HOLD) {
       if (cash >= cost_hold) {
         what = HOLD_NAMES[boat.hold_level];
         spend = cost_hold;
@@ -300,7 +376,7 @@ void Game::shipyard_menu(int s, bool black_market, int price_pct)
                ch - '1' != boat.cls) {
       int k = ch - '1';
       const Boat_class &nc = BOAT_CLASSES[k];
-      int net = nc.price * price_pct / 100 - trade_in;
+      int net = boat_price(k) * price_pct / 100 - trade_in;
       if (cash < net) {
         note = "You can't afford a " + std::string(nc.name) + ", even with "
                "the trade-in.";

@@ -1110,6 +1110,39 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
       for (int x = x0; x < x0 + T; x++) cv.darken(x, y, 70);
     }
   }
+  if (cls == BOAT_RAFT) {
+// A raft: logs lying fore and aft, rope lashings across, square ends
+    float hl = std::sqrt((float)(hx * hx + hy * hy));
+    float ux = hx / hl, uy = hy / hl, vx = -uy, vy = ux;
+    float s = T / 24.0f;
+    float half_len = (BOAT_CLASSES[cls].length / 2) * T * hl + T * 0.46f;
+    float half_w = T * 0.46f, lw = T / 4.0f;
+    int r = (int)(half_len + half_w) + 2;
+    for (int y = (int)dcy - r; y <= (int)dcy + r; y++) {
+      for (int x = (int)dcx - r; x <= (int)dcx + r; x++) {
+        if (!cv.visible(x, y)) continue;
+        float rx = x + 0.5f - dcx, ry = y + 0.5f - dcy;
+        float along = rx * ux + ry * uy, across = rx * vx + ry * vy;
+        if (fabs(across) > half_w) continue;
+        float a = (across + half_w) / lw;
+        int k = (int)a;
+        float f = a - k;
+        float end = half_len - (hash3(k, 11, 5) % 5) * s;      // ragged ends
+        if (fabs(along) > end) continue;
+        if (f < 0.07f || f > 0.93f) continue;                 // water between logs
+        float round_ = std::sin(f * 3.14159f);
+        int bark = (int)(hash3((int)(along / (2 * s)), k, 3) % 13) - 6;
+        int lit = (int)(round_ * 70) - 30 + bark;
+        unsigned int col = rgb(112 + lit, 80 + lit * 3 / 4, 48 + lit / 2);
+        if (fabs(along) > end - 1.5f * s) col = rgb(170 + bark, 140 + bark, 96);  // cut end
+        for (int m = -1; m <= 1; m++) {                        // lashings
+          float lash = m * (half_len - T * 0.35f);
+          if (fabs(along - lash) < 1.3f * s) col = rgb(196, 176, 128);
+        }
+        cv.blend(x, y, col, 255);
+      }
+    }
+  } else {
 // Deck tiles
   for (int i = 0; i < off.size(); i++) {
     int x0 = (int)(dcx - T / 2.0f) + off[i].x * T;
@@ -1169,13 +1202,14 @@ void draw_vessel(const Canvas &cv, float dcx, float dcy, int hx, int hy,
       }
     }
   }
+  }   // not a raft
 // Fittings on their own tiles
   if (deck && style == 0) {
     std::vector<Point> slots = deck_slots(cls);
     int rot = (hx > 0) ? 1 : (hx < 0) ? 3 : (hy > 0) ? 2 : 0;
     for (int i = 0; i < deck->size() && i < slots.size(); i++) {
       const std::string &id = (*deck)[i];
-      if (id.empty()) continue;
+      if (id.empty() || (id == "helm" && cls == BOAT_RAFT)) continue;   // a raft is poled
       const char* spr = (id == "helm") ? "vp_controls" : part_sprite(id);
       if (!*spr) continue;
       std::map<std::string, Tile_ref>::iterator it = TS.ids.find(spr);

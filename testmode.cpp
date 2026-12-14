@@ -338,6 +338,22 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
           }
         }
       }
+    } else if (arg == "shore") {            // dry ground beside deep water
+      int best = 9999;
+      for (int dx = -60; dx <= 60; dx++) {
+        for (int dy = -60; dy <= 60; dy++) {
+          Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+          if (rl_dist(p, player->pos) >= best || map->has_flag(TF_WATER, p) ||
+              !player->can_move_to(map, p.x, p.y, p.z) || entities.entity_at(p)) continue;
+          bool deep = false;
+          for (int k = 0; k < 8 && !deep; k++) {
+            const int ox[8] = { 0, 0, -1, 1, -1, 1, -1, 1 }, oy[8] = { -1, 1, 0, 0, -1, -1, 1, 1 };
+            Tripoint w(p.x + ox[k], p.y + oy[k], p.z);
+            deep = map->has_flag(TF_WATER, w) && map->move_cost(w) == 0;
+          }
+          if (deep) { best = rl_dist(p, player->pos); to = p; }
+        }
+      }
     } else if (arg == "stairs") {           // the nearest stairs up on the map
       int best = 99999, edge = SUBMAP_SIZE * MAP_SIZE;
       for (int x = 0; x < edge; x++) {
@@ -361,6 +377,10 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
   }
 // {give:item=n}: n of an item on the ground at your feet, counted as yours
 // (crafting and construction read the ground beside you)
+  if (cmd == "cash") {                     // {cash:n} sets your money
+    cash = atoi(arg.c_str());
+    return;
+  }
   if (cmd == "give" && player) {
     size_t eq = arg.find('=');
     std::string nm = arg.substr(0, eq);

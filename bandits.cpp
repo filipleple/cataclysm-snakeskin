@@ -218,7 +218,7 @@ std::string Game::demand_tribute(int s)
   if (tribute_day.count(s) && day - tribute_day[s] < 5) {
     return "\"You've had your money this week. Go.\"";
   }
-  int fire = boat.guns_mg * 2 + boat.guns_cannon * 3 + boat.cls;
+  int fire = boat.guns_mg * 2 + boat.guns_cannon * 3 + boat_rank(boat.cls);
   if (player->weapon.is_real() && player->weapon.get_item_class() == ITEM_CLASS_LAUNCHER) {
     fire += 2;
   }

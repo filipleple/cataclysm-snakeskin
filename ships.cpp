@@ -43,6 +43,7 @@ void heading_to(float dx, float dy, int &hx, int &hy)
 int hull_for(int cls)
 {
   const int h[4] = { 40, 80, 90, 160 };
+  if (cls == BOAT_RAFT) return 20;
   return h[std::max(0, std::min(3, cls))];
 }
 

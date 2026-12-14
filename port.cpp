@@ -238,7 +238,7 @@ void Game::generate_board(int s)
     if (t == s || d.state != SETTLEMENT_ALIVE ||
         h.factions[d.faction].type == FACTION_BANDITS ||
         h.factions[fac].war_since[d.faction] != -1 ||
-        rl_dist(here.pos, d.pos) > (boat.exists ? 60 + boat.cls * 30 : 150)) {
+        rl_dist(here.pos, d.pos) > (boat.exists ? 60 + boat_rank(boat.cls) * 30 : 150)) {
       continue;                          // a skiff's board keeps to 60 lg
     }
     if (boat.exists && !sea_reachable(here.pos, d.pos, 1)) {
@@ -578,14 +578,12 @@ void Game::port_menu(int s)
       outfitter_menu(s);
 
     } else if (ch == 'y') {
-      if (!boat.exists) {
-        note = "\"Nothing to work on, friend - you've no boat.\" Earn one: "
-               "talk to the islanders (c).";
-        note_col = c_yellow;
-        continue;
-      }
 // Shipyard: standing sets the prices; lairs sell guns at a markup
       int pct = lair ? 125 : (st >= 50 ? 85 : st >= 15 ? 95 : 100);
+      if (!boat.exists) {
+        buy_boat_menu(s, pct);               // no boat: they'll sell you one
+        continue;
+      }
       shipyard_menu(s, lair, pct);
 
     } else if (ch == 'r' && boat.hull < boat.hull_max) {

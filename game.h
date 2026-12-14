@@ -33,7 +33,10 @@ struct Boat_class
   const char* desc;
 };
 extern const Boat_class BOAT_CLASSES[];
-extern const int NUM_BOAT_CLASSES;
+extern const int NUM_BOAT_CLASSES;      // the classes a shipyard builds (0-3)
+#define BOAT_RAFT 4                     // lashed logs: you build her; no yard sells one
+inline int boat_rank(int cls) { return cls == BOAT_RAFT ? 0 : cls; }   // size, for sums
+int boat_price(int cls);                // what a yard asks (a used skiff too)
 
 // Snakeskin: the player's boat.  pos is in world-absolute tile coordinates
 // (worldmap tile * SUBMAP_SIZE + offset) so it survives map shifts.  Its
@@ -442,6 +445,8 @@ public:
   void generate_board(int settlement);
 /**** Boats, shipyards and boat guns (shipyard.cpp) ****/
   void shipyard_menu(int settlement, bool black_market, int price_pct);
+  void buy_boat_menu(int settlement, int price_pct);
+  void launch_raft(Tripoint where);
   void fire_boat_guns();
   Tripoint aim_boat_gun(int range, std::string gun);
   void draw_boat_hull(Tripoint deck);

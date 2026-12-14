@@ -967,7 +967,7 @@ std::string Game::nav_heading()
 
 int Game::seaworthiness()
 {
-  return boat.cls + boat.plating;
+  return boat_rank(boat.cls) + boat.plating;
 }
 
 // Snakeskin: can your boat get from a harbor (world tile) to within radius of

@@ -844,7 +844,15 @@ void Game::finish_quest(int i)
 void Game::pay_quest(const Quest &q, const std::string &line)
 {
   History &h = worldmap->history;
-  if (q.target_place == -2) {             // the first boat
+  if (q.target_place == -2 && boat.exists && boat.cls != BOAT_RAFT) {
+    cash += 150;                          // you found a boat yourself: money instead
+    change_standing(q.faction, q.standing, false);
+    add_msg("<c=ltgreen>%s You've a boat already, so %s pays you instead: +$150.<c=/>",
+            line.c_str(), q.giver_name.c_str());
+    player->gain_experience(q.xp);
+    return;
+  }
+  if (q.target_place == -2) {             // the first boat (a raft gets left on the beach)
     boat = Boat();
     boards.clear();      // boards drawn up boatless knew nothing of what she can reach
     if (!place_boat_near_player()) {

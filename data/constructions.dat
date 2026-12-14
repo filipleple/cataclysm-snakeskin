@@ -232,6 +232,16 @@ construction: log pier
   terrain: wooden pier
 done
 
+construction: log raft
+  category: harbor
+  time: 180
+  quality: cutting 1
+  component: log 6
+  component: rope 4
+  practice: construction
+  needs: raft
+done
+
 construction: fill in the shallows
   category: harbor
   time: 90
