@@ -39,7 +39,7 @@ name: items_field
 done
 
 name: items_forest
-  items: w:10 tree branch / w:3 rock
+  items: w:10 tree branch / w:10 rock
 done
 
 name: items_mangrove

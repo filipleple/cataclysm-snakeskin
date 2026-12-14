@@ -24,7 +24,7 @@
 name: std_forest_whales
 type: forest
 base_terrain: w:30 dirt / w:4 grass / w:3 tree / w:2 small tree / w:2 underbrush
-item_group: 50 . = items_forest
+item_group: 75 . = items_forest
 map:
 .........................
 .........................
@@ -58,7 +58,7 @@ name: dense_forest_whales
 type: forest
 weight: 60
 base_terrain: w:15 dirt / w:2 grass / w:3 tree / w:2 small tree / w:2 underbrush
-item_group: 50 . = items_forest
+item_group: 75 . = items_forest
 map:
 .........................
 .........................
@@ -92,7 +92,7 @@ name: pond_forest_whales
 type: forest
 weight: 10
 base_terrain: w:30 dirt / w:4 grass / w:3 tree / w:2 small tree / w:2 underbrush
-item_group: 50 .1234 = items_forest
+item_group: 75 .1234 = items_forest
 tile: 12 = shallow water
 tile: 34 = w:25 dirt / w:5 mud / w:4 grass / w:3 tree / w:2 small tree / w:2 underbrush
 shuffle: 234
@@ -129,7 +129,7 @@ name: rubble_forest_whales
 type: forest
 weight: 15
 base_terrain: w:25 dirt / w:4 rubble / w:4 grass / w:3 tree / w:2 small tree / w:2 underbrush / w:1 boulder
-item_group: 50 . = items_forest
+item_group: 75 . = items_forest
 map:
 .........................
 .........................
@@ -167,7 +167,7 @@ tile: o = w:20 grass / w:10 dirt / w:3 underbrush / w:2 small tree / w:1 tree
 tile: p = w:10 underbrush / w:3 small tree / w:1 grass / w:1 dirt
 # 25% chance that the clearing is surrounded by heavy undergrowth
 subst: q = w:3 o / w:1 p
-item_group: 50 .o = items_forest
+item_group: 75 .o = items_forest
 map:
 .........................
 .........................
@@ -200,7 +200,7 @@ done
 name: sparse_forest_whales
 type: forest
 base_terrain: w:45 dirt / w:10 grass / w:2 tree / w:3 small tree / w:4 underbrush
-item_group: 40 . = items_forest
+item_group: 75 . = items_forest
 map:
 .........................
 .........................

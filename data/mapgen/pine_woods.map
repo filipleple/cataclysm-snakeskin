@@ -1,7 +1,7 @@
 name: std_pine_woods
 type: pine woods
 base_terrain: w:14 dirt / w:10 pine tree / w:4 grass / w:2 dead tree / w:2 small tree / w:1 underbrush / w:1 boulder
-item_group: 50 . = items_forest
+item_group: 75 . = items_forest
 map:
 .........................
 .........................
@@ -35,7 +35,7 @@ name: dense_pine_woods
 type: pine woods
 weight: 50
 base_terrain: w:12 dirt / w:12 pine tree / w:3 grass / w:2 dead tree / w:2 small tree / w:1 underbrush
-item_group: 50 . = items_forest
+item_group: 75 . = items_forest
 map:
 .........................
 .........................
