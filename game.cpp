@@ -39,7 +39,8 @@ Game::Game()
   face_dx = 0;
   face_dy = -1;
   throttle = 0;
-  boat_way = 0;
+  boat_way = boat_way_prev = 0;
+  boat_progress = 0;
   last_rough = 0;
   heard_shot_turn = -100;
   aiming_gun = false;
@@ -508,7 +509,11 @@ bool Game::main_loop()
   if (check_player_death()) {
     return false;
   }
+// Snakeskin: the boat makes her way through the turn as time is spent
+  boat_turn_start();
+  int turn_ap = player->get_speed();
   while (player->action_points > 0) {
+    int ap_before = player->action_points;
 // Handle the player's activity (e.g. reloading, crafting, etc)
     handle_player_activity();
 // Update the map in case we need to right now
@@ -530,14 +535,13 @@ bool Game::main_loop()
       player_acting = false;
       sync_cargo();
     }
+    {
+      Perf_timer pt(PERF_BOAT);
+      boat_advance(ap_before - player->action_points, turn_ap);
+    }
     if (check_player_death()) {
       return false;
     }
-  }
-// Snakeskin: the boat moves under her own way
-  {
-    Perf_timer pt(PERF_BOAT);
-    boat_tick();
   }
   if (check_player_death()) {
     return false;
@@ -624,7 +628,11 @@ void Game::do_action(Interface_action act)
     case IACTION_MOVE_NE: player_move( 1, -1);  break;
     case IACTION_MOVE_SW: player_move(-1,  1);  break;
     case IACTION_MOVE_SE: player_move( 1,  1);  break;
-    case IACTION_PAUSE:   player->pause();      break;
+    case IACTION_PAUSE:
+// Snakeskin: under way, a wait is a quarter turn, so you see her make each tile
+      if (aboard && throttle != 0) player->use_ap(25);
+      else player->pause();
+      break;
 
     case IACTION_MOVE_UP:
 // Snakeskin: only by stairs (Cataclysm II's debug line let you climb into
@@ -1142,25 +1150,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
 
     case IACTION_VIEW_WORLDMAP: {
       Point p = map->get_center_point();
-// Snakeskin: chart overlays
-      ensure_chart();
-      worldmap->chart_boat = player_world_tile();
-      worldmap->chart_fleet.clear();
-      for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
-        if (it->second.owned) {
-          worldmap->chart_fleet.push_back(Point(it->second.pos.x / SUBMAP_SIZE,
-                                                it->second.pos.y / SUBMAP_SIZE));
-        }
-      }
-      worldmap->chart_heading = (aboard && boat.exists) ?
-                                Point(boat.headx, boat.heady) : Point(0, 0);
-      worldmap->chart_target = nav_target;
-      worldmap->chart_cargo.clear();
-      for (int i = 0; i < contracts.size(); i++) {
-        if (contracts[i].to >= 0 && contracts[i].crates > 0) {
-          worldmap->chart_cargo.push_back(contracts[i].to);
-        }
-      }
+      prepare_chart();
       Point got = worldmap->get_point(worldmap->chart_boat.x,
                                       worldmap->chart_boat.y);
       (void)got;   // upstream's testing-mode teleport is gone (it broke the boat)
@@ -4417,4 +4407,28 @@ Point Game::pick_adjacent(const std::string &what, int kind)
     return Point(-2, -2);
   }
   return ask_direction(what);
+}
+
+// Snakeskin: set the sea chart's overlays (your boat, fleet, heading, marked
+// harbor, cargo destinations) before opening it
+void Game::prepare_chart()
+{
+  ensure_chart();
+  worldmap->chart_boat = player_world_tile();
+  worldmap->chart_fleet.clear();
+  for (std::map<int, Ship_info>::iterator it = ships.begin(); it != ships.end(); it++) {
+    if (it->second.owned) {
+      worldmap->chart_fleet.push_back(Point(it->second.pos.x / SUBMAP_SIZE,
+                                            it->second.pos.y / SUBMAP_SIZE));
+    }
+  }
+  worldmap->chart_heading = (aboard && boat.exists) ?
+                            Point(boat.headx, boat.heady) : Point(0, 0);
+  worldmap->chart_target = nav_target;
+  worldmap->chart_cargo.clear();
+  for (int i = 0; i < contracts.size(); i++) {
+    if (contracts[i].to >= 0 && contracts[i].crates > 0) {
+      worldmap->chart_cargo.push_back(contracts[i].to);
+    }
+  }
 }

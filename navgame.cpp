@@ -79,7 +79,7 @@ void Game::draw_pixel_minimap()
     Hist_settlement &st = h.settlements[s];
     if (st.state != SETTLEMENT_ALIVE || !known_harbors.count(s)) continue;
     P.square(MX(st.pos.x + 0.5f), MY(st.pos.y + 0.5f), 4,
-             ncol(h.factions[st.faction].color), false);
+             h.factions[st.faction].rgb, false);
     if (attacks_on_sight(st.faction)) {             // they'll attack you on sight
       float x = MX(st.pos.x + 0.5f), y = MY(st.pos.y + 0.5f);
       P.line(x - 4, y - 4, x + 4, y + 4, 1.6f, 0xFF3030);

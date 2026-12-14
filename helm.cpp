@@ -19,7 +19,8 @@
  * As in CDDA she doesn't turn standing still: every tile she makes, she
  * swings one heading toward the cursor if there's room, so you steer her out
  * of a berth by going ahead or astern with the wheel over.  Every turn the
- * boat moves as many tiles as her throttle, on her own (boat_tick).  Let go of the helm (H) and she carries on while you walk the
+ * boat moves as many tiles as her throttle, on her own, spread through the
+ * turn as you spend time (boat_advance).  Let go of the helm (H) and she carries on while you walk the
  * deck - to a gun, to the side, ashore when she's stopped.  Nobody steers
  * for you: hitting land runs her aground (hull damage, she stops);
  * creatures in the way are rammed.
@@ -289,73 +290,100 @@ Tripoint Game::gun_tile(const std::string &id)
 }
 
 // Every turn: the boat moves under her own way
-void Game::boat_tick()
+// Snakeskin: the boat makes her tiles through the turn, not all at once at
+// the end of it.  Every action the player takes moves her on in proportion to
+// the time it took (boat_advance), so a quarter-turn wait at full speed shows
+// each tile as she makes it.  boat_turn_start() runs once a turn.
+void Game::boat_turn_start()
 {
-  if (!boat.exists) return;
-  if (!aboard) {
+  if (!boat.exists || !aboard) {
     throttle = 0;
-    boat_way = 0;
+    boat_way = boat_way_prev = 0;
+    boat_progress = 0;
     return;
   }
-  int had_way = boat_way;             // was she moving when this turn began?
+  boat_way_prev = boat_way;           // was she moving when this turn began?
   boat_way = 0;
-  int steps = abs(throttle);
+}
+
+void Game::boat_advance(int spent, int turn_ap)
+{
+  if (!boat.exists) return;
+  if (!aboard || throttle == 0) {
+    if (!aboard) throttle = 0;
+    boat_progress = 0;
+    return;
+  }
+  if (spent <= 0) return;
+  if (turn_ap < 1) turn_ap = 100;
+// hundredths of a tile: |throttle| tiles over a whole turn's action points
+  boat_progress += spent * abs(throttle) * 100 / turn_ap;
+  while (boat_progress >= 100 && throttle != 0 && !game_over) {
+    boat_progress -= 100;
+    if (!boat_step()) {
+      boat_progress = 0;
+      return;
+    }
+  }
+}
+
+// One tile along her heading.  False if she was stopped (aground, rammed).
+bool Game::boat_step()
+{
   if (steer_hx == 0 && steer_hy == 0) {
     steer_hx = boat.headx;
     steer_hy = boat.heady;
   }
-  for (int s = 0; s < steps && !game_over; s++) {
-    int sgn = throttle > 0 ? 1 : -1;
+  int sgn = throttle > 0 ? 1 : -1;
 // Swing a heading toward the wheel as she makes this tile, if there's room
-    int nhx, nhy;
-    step_toward(boat.headx, boat.heady, steer_hx, steer_hy, nhx, nhy);
-    if ((nhx != boat.headx || nhy != boat.heady) &&
-        boat_try_move(nhx * sgn, nhy * sgn, nhx, nhy, true, NULL)) {
-      boat_way++;
-      continue;
-    }
-    int dx = boat.headx * sgn, dy = boat.heady * sgn;
-    std::string why;
-    if (boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
-      boat_way++;
-      continue;
-    }
-// Islanders wading in the way get out of it
-    if (clear_islanders_ahead(dx, dy, boat.headx, boat.heady) &&
-        boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
-      boat_way++;
-      continue;
-    }
-// Blocked: ram whatever's in the water, or run aground
-    Tripoint deck = to_local(boat.pos);
-    std::vector<Tripoint> ahead =
-      boat_footprint(Tripoint(deck.x + dx, deck.y + dy, deck.z), boat.headx,
-                     boat.heady);
-    Entity* hit = NULL;
-    for (int i = 0; i < ahead.size() && !hit; i++) {
-      Entity* e = entities.entity_at(ahead[i]);
-      if (e && e != player) hit = e;
-    }
-    if (hit) {
-      int dmg = rng(6, 12) * abs(throttle);
-      add_msg("<c=ltred>The %s rams %s!<c=/>", boat.name.c_str(),
-              hit->get_name_to_player().c_str());
-      hit->take_damage(DAMAGE_BASH, dmg, "your boat", BODY_PART_TORSO);
-      damage_hull(1, "The bow takes the knock.");
-    } else if (had_way == 0 && boat_way == 0) {
-// From a standstill (moored against a pier, the shore): she only leans on it
-      add_msg("The %s noses against %s and goes nowhere.", boat.name.c_str(),
-              why == "a ship" ? "the other hull" : "the shore");
-      throttle = 0;
-    } else {
-      int dmg = rng(2, 4) * abs(throttle);
-      damage_hull(dmg, why == "edge" ? "She can't go any further that way!" :
-                       "The keel bites - she runs aground!");
-      throttle = 0;
-    }
-    player->activity = Player_activity();
-    return;
+  int nhx, nhy;
+  step_toward(boat.headx, boat.heady, steer_hx, steer_hy, nhx, nhy);
+  if ((nhx != boat.headx || nhy != boat.heady) &&
+      boat_try_move(nhx * sgn, nhy * sgn, nhx, nhy, true, NULL)) {
+    boat_way++;
+    return true;
   }
+  int dx = boat.headx * sgn, dy = boat.heady * sgn;
+  std::string why;
+  if (boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
+    boat_way++;
+    return true;
+  }
+// Islanders wading in the way get out of it
+  if (clear_islanders_ahead(dx, dy, boat.headx, boat.heady) &&
+      boat_try_move(dx, dy, boat.headx, boat.heady, true, &why)) {
+    boat_way++;
+    return true;
+  }
+// Blocked: ram whatever's in the water, or run aground
+  Tripoint deck = to_local(boat.pos);
+  std::vector<Tripoint> ahead =
+    boat_footprint(Tripoint(deck.x + dx, deck.y + dy, deck.z), boat.headx,
+                   boat.heady);
+  Entity* hit = NULL;
+  for (int i = 0; i < ahead.size() && !hit; i++) {
+    Entity* e = entities.entity_at(ahead[i]);
+    if (e && e != player) hit = e;
+  }
+  if (hit) {
+    int dmg = rng(6, 12) * abs(throttle);
+    add_msg("<c=ltred>The %s rams %s!<c=/>", boat.name.c_str(),
+            hit->get_name_to_player().c_str());
+    hit->take_damage(DAMAGE_BASH, dmg, "your boat", BODY_PART_TORSO);
+    damage_hull(1, "The bow takes the knock.");
+  } else if (boat_way_prev == 0 && boat_way == 0) {
+// From a standstill (moored against a pier, the shore): she only leans on it
+    add_msg("The %s noses against %s and goes nowhere.", boat.name.c_str(),
+            why == "a ship" ? "the other hull" : "the shore");
+    throttle = 0;
+  } else {
+    int dmg = rng(2, 4) * abs(throttle);
+    damage_hull(dmg, why == "edge" ? "She can't go any further that way!" :
+                     "The keel bites - she runs aground!");
+    throttle = 0;
+  }
+  player->activity = Player_activity();
+  return false;
 }
 
 // Friendly islanders in the tiles the hull is about to take step aside

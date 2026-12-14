@@ -182,6 +182,9 @@ void tiles_fill(int px, int py, int w, int h, unsigned int rgb);
 void tiles_dim(int px, int py, int w, int h);
 void get_font_size(int &w, int &h);
 void tiles_text(int px, int py, const char* s, unsigned int rgb, bool outline);
+// Snakeskin: text over a row of terminal cells in any colour (a faction's own
+// map colour, which the 16 terminal colours can't show); blanks the cells first
+void tiles_text_cells(int col, int row, const char* s, unsigned int rgb);
 void tiles_sync();        // finish pending GDI drawing before touching pixels
 
 void present_screen();

@@ -434,7 +434,7 @@ void Game::port_menu(int s)
     std::string keys = "Esc: leave", keys2;
     if (!hostile) {
       if (!lair && !no_work && !offers.empty() && boat.exists) keys += "   " +
-        std::string(OFFER_KEYS, offers.size()) + ": take a job";
+        std::string(OFFER_KEYS, offers.size()) + ": see a job";
       if (boat.exists) {
         keys += "   d: deliver   1-9: sell";
         keys2 = "m: market   o: outfitter   y: shipyard   n: charts";
@@ -495,6 +495,10 @@ void Game::port_menu(int s)
       if (hold_used() + c.crates > boat.hold_max) {
         note = "Your hold can't take " + num(c.crates) + " more crates.";
         note_col = c_yellow;
+        continue;
+      }
+// Snakeskin: see where it goes on the chart first; Enter there takes it
+      if (!preview_job(c.to, crates_of(c.crates, c.cargo) + ", $" + num(c.pay))) {
         continue;
       }
       int dist = rl_dist(set.pos, h.settlements[c.to].pos);
@@ -1410,4 +1414,24 @@ void Game::clinic(int s)
   }
   add_msg("<c=ltgreen>The doctor stitches, splints and bandages you. You feel "
           "whole again.<c=/>");
+}
+
+// Snakeskin: the job board's preview - the sea chart with the job's harbor
+// marked, the cursor on it.  True if the player takes the job (Enter).
+bool Game::preview_job(int to, const std::string &what)
+{
+  if (to < 0 || to >= worldmap->history.settlements.size()) return true;
+  prepare_chart();
+  Worldmap *wm = worldmap;
+  wm->chart_target = to;
+  wm->chart_job = what;
+  wm->chart_accepted = false;
+  Point dest = wm->history.settlements[to].pos;
+  wm->get_point(dest.x, dest.y);
+  bool took = wm->chart_accepted;
+  wm->chart_job = "";
+  wm->chart_accepted = false;
+  wm->chart_target = nav_target;
+  erase();
+  return took;
 }

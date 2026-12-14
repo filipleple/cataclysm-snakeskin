@@ -944,6 +944,15 @@ void tiles_text(int px, int py, const char* s, unsigned int rgb, bool outline)
     plat_sync();
 }
 
+void tiles_text_cells(int col, int row, const char* s, unsigned int rgb)
+{
+    int n = strlen(s);
+    if (n <= 0) return;
+    FillPix(col * fontwidth, row * fontheight, n * fontwidth, fontheight, 0x000000);
+    plat_text(col * fontwidth, row * fontheight, s, n, rgb & 0xFFFFFF, 0);
+    plat_sync();
+}
+
 void tiles_sync()
 {
     plat_sync();

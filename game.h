@@ -785,6 +785,8 @@ public:
   std::vector<char> chart;
   std::set<int> known_harbors;
   void ensure_chart();
+  void prepare_chart();
+  bool preview_job(int to, const std::string &what);
   void reveal_chart(Point center, int radius, bool whole_islands = false);
   void reveal_island(int id, int margin);   // navgame.cpp
   void buy_island_chart(int s, int pct);    // port.cpp
@@ -847,7 +849,9 @@ public:
 // The helm and driving (helm.cpp)
   bool at_helm;
   int throttle;                      // -1 astern, 0 stopped, 1.. ahead
-  int boat_way;                      // tiles she made last turn (0 = lying still)
+  int boat_way;                      // tiles she has made this turn
+  int boat_way_prev;                 // tiles she made last turn (0 = lying still)
+  int boat_progress;                 // hundredths of a tile toward her next one
   int steer_hx, steer_hy;            // where the wheel points her (0,0 unset)
   bool clear_islanders_ahead(int dx, int dy, int hx, int hy);
   bool berth_roomy(Tripoint deck, int hx, int hy);
@@ -862,7 +866,9 @@ public:
   void board_boat(Tripoint target);
   void toggle_helm();
   Tripoint gun_tile(const std::string &id);
-  void boat_tick();
+  void boat_turn_start();
+  void boat_advance(int spent, int turn_ap);
+  bool boat_step();
   int footprint_reefs(Tripoint deck, int hx, int hy);
   void rough_water_tick(Point wt);
   int last_rough;

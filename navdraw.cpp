@@ -334,7 +334,7 @@ void draw_chart_pixels(Worldmap* wm, int ax, int ay, int aw, int ah,
       if (alive && wm->chart_harbors && !wm->chart_harbors->count(s)) continue;
       if (!alive && !wm->charted(st.pos.x, st.pos.y)) continue;
       float x = SX(st.pos.x) + ppt / 2.0f, y = SY(st.pos.y) + ppt / 2.0f;
-      unsigned int c = alive ? nc_rgb(h.factions[st.faction].color) : 0x6A6A6A;
+      unsigned int c = alive ? h.factions[st.faction].rgb : 0x6A6A6A;
       P.square(x, y, q, c, !alive);
 // Snakeskin: people who'll attack you on sight - a red cross over the square
       if (alive && GAME.worldmap && GAME.attacks_on_sight(st.faction)) {

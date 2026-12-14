@@ -106,6 +106,7 @@ Worldmap::Worldmap() :
 {
   chart_known = NULL;
   chart_harbors = NULL;
+  chart_accepted = false;
   for (int x = 0; x < WORLDMAP_SIZE; x++) {
     for (int y = 0; y < WORLDMAP_SIZE; y++) {
       tiles[x][y].terrain = NULL;
@@ -465,6 +466,7 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Under the cursor");
     std::string place = "open sea", status = "";
     nc_color status_col = c_ltgray;
+    int status_rgb = -1;           // a harbor: its faction's map colour
     int id = get_island_id(posx, posy);
     Hist_island* isl = history.get_island(id);
     if (!charted(posx, posy)) {       // Snakeskin: chart fog
@@ -485,6 +487,7 @@ Point Worldmap::get_point(int posx, int posy)
         Hist_settlement &s = history.settlements[near_s];
         status = s.name + " harbor";
         status_col = history.factions[s.faction].color;
+        status_rgb = history.factions[s.faction].rgb;
       } else if (isl->last_settlement != -1) {
         int d = get_danger(isl->center.x, isl->center.y);
         status = "ruins of " + history.settlements[isl->last_settlement].name +
@@ -500,6 +503,7 @@ Point Worldmap::get_point(int posx, int posy)
     }
     w_panel.putstr_n(px, row++, place == "uncharted" ? c_dkgray : c_white,
                      c_black, pw, "%s", place.c_str());
+    int status_row = row;
     w_panel.putstr_n(px, row++, status_col, c_black, pw, "%s", status.c_str());
 // Snakeskin: how its people take to you
     if (here_settlement >= 0) {
@@ -531,7 +535,11 @@ Point Worldmap::get_point(int posx, int posy)
                        GAME.direction_to(chart_boat, Point(posx, posy)).c_str());
     }
     row++;
-    w_panel.putstr_n(px, row++, c_yellow, c_black, pw, "Bound for");
+    w_panel.putstr_n(px, row++, c_yellow, c_black, pw,
+                     chart_job.empty() ? "Bound for" : "The job");
+    if (!chart_job.empty()) {
+      w_panel.putstr_n(px, row++, c_ltgray, c_black, pw, "%s", chart_job.c_str());
+    }
     if (target.x != -9) {
       w_panel.putstr_n(px, row++, c_pink, c_black, pw, "%s",
                        history.settlements[chart_target].name.c_str());
@@ -593,9 +601,13 @@ Point Worldmap::get_point(int posx, int posy)
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "z:zoom 0:you t:goal");
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "c: names %s",
                      labels ? "off" : "on");
-    w_panel.putstr_n(px, row++, here_settlement != -1 ? c_yellow : c_dkgray,
-                     c_black, pw, here_settlement != -1 ?
-                     "Enter: mark harbor" : "(cursor on a harbor)");
+    if (!chart_job.empty()) {
+      w_panel.putstr_n(px, row++, c_ltgreen, c_black, pw, "Enter: take the job");
+    } else {
+      w_panel.putstr_n(px, row++, here_settlement != -1 ? c_yellow : c_dkgray,
+                       c_black, pw, here_settlement != -1 ?
+                       "Enter: mark harbor" : "(cursor on a harbor)");
+    }
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "/: find  < >: next");
     w_panel.putstr_n(px, row++, c_dkgray, c_black, pw, "Esc: close");
     w_panel.refresh();
@@ -604,6 +616,10 @@ Point Worldmap::get_point(int posx, int posy)
       get_font_size(fw, fh);
       draw_chart_pixels(this, 0, 0, winx * fw, winy * fh, posx, posy, ppt,
                         labels);
+      if (status_rgb != -1) {
+        tiles_text_cells(xdim - PANEL + px, status_row,
+                         status.substr(0, pw).c_str(), status_rgb);
+      }
     }
 
     long ch = input();
@@ -666,7 +682,10 @@ Point Worldmap::get_point(int posx, int posy)
         break;
 
       case '\n':
-        if (here_settlement != -1) {
+        if (!chart_job.empty()) {
+          chart_accepted = true;
+          done = true;
+        } else if (here_settlement != -1) {
           GAME.set_nav_target(here_settlement);
           chart_target = GAME.nav_target;
         }

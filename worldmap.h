@@ -98,6 +98,10 @@ public:
   Point chart_heading;            // her heading (0,0 ashore)
   int chart_target;               // settlement marked as the destination
   std::vector<int> chart_cargo;   // settlements cargo is bound for
+// Snakeskin: a job board preview - the job's harbor is marked and Enter
+// takes the job (chart_accepted) instead of marking a harbor
+  std::string chart_job;          // "" = not a preview; else what's offered
+  bool chart_accepted;
 // Snakeskin: what the player has charted (NULL = everything).  Uncharted
 // tiles draw blank; known harbors show even in uncharted water.
   std::vector<char>* chart_known;
@@ -166,7 +170,8 @@ private:
   std::map<int, int> footprint;  // tile idx -> settlement whose village/camp/ruins it is
   void place_people();           // islanders, bandits and the dead in footprints
   void island_threats();         // settled islands: quiet to half overrun
-  void separate_mainland();      // a channel between islands and the mainland
+  void separate_mainland(Point home);  // a channel between islands and the mainland,
+                                       // and between islands (wider for big ones)
 public:
 // Snakeskin: how rough the sea is here - 0 calm, 1 heavy seas, 2 the storm
 // belt.  Bigger and better-armoured boats can take more (seaworthiness).

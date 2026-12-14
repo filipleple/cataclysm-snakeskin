@@ -170,7 +170,7 @@ void Worldmap::generate()
   for (int attempt = 1; attempt <= 20; attempt++) {
     Point home;
     generate_landforms(home);
-    separate_mainland();
+    separate_mainland(home);
     if (find_islands(home, attempt < 20)) {
       break;
     }
@@ -640,7 +640,7 @@ void Worldmap::generate_landforms(Point &home)
 // Islands lose thin arms: an opening (erode, then grow back) with a disc 5
 // tiles across trims every spit and neck narrower than that.  A rock too
 // small to survive the opening at all is kept as it was.
-void Worldmap::separate_mainland()
+void Worldmap::separate_mainland(Point home)
 {
   const int CHANNEL = 4;
   std::vector<char> land(W * W, 0), main(W * W, 0);
@@ -692,6 +692,69 @@ void Worldmap::separate_mainland()
       }
     }
   }
+// Snakeskin: room between islands.  Two islands closer than their channel
+// lose the smaller one's near shore (the home island never gives way).  The
+// channel widens with the smaller island's size - rocks may sit close, but
+// two big islands stand well apart - and a little more beside a big one.
+  {
+    std::vector<int> comp(W * W, -1), csize;
+    for (int i = 0; i < W * W; i++) {
+      if (!land[i] || main[i] || comp[i] != -1) continue;
+      int c = csize.size(), n = 0;
+      std::vector<int> st(1, i);
+      comp[i] = c;
+      while (!st.empty()) {
+        int t = st.back();
+        st.pop_back();
+        n++;
+        int x = t / W, y = t % W;
+        for (int d = 0; d < 4; d++) {
+          int nx = x + DX4[d], ny = y + DY4[d];
+          if (!inbounds(nx, ny)) continue;
+          int k = nx * W + ny;
+          if (land[k] && !main[k] && comp[k] == -1) {
+            comp[k] = c;
+            st.push_back(k);
+          }
+        }
+      }
+      csize.push_back(n);
+    }
+    int home_comp = inbounds(home.x, home.y) ? comp[home.x * W + home.y] : -1;
+    const int REACH = 7;
+    std::vector<int> sink;
+    for (int i = 0; i < W * W; i++) {
+      int a = comp[i];
+      if (a == -1 || a == home_comp) continue;
+      int x = i / W, y = i % W;
+      bool gone = false;
+      for (int dx = -REACH; dx <= REACH && !gone; dx++) {
+        for (int dy = -REACH; dy <= REACH && !gone; dy++) {
+          int nx = x + dx, ny = y + dy;
+          if (!inbounds(nx, ny)) continue;
+          int b = comp[nx * W + ny];
+          if (b == -1 || b == a) continue;
+// The smaller gives way (the home island never does)
+          bool yields = (b == home_comp || csize[a] < csize[b] ||
+                         (csize[a] == csize[b] && a > b));
+          if (!yields) continue;
+          int small = std::min(csize[a], csize[b]),
+              big = std::max(csize[a], csize[b]);
+          int need = small < 20 ? 2 : small < 60 ? 3 : small < 150 ? 4 :
+                     small < 300 ? 5 : 6;
+          if (big >= 400) need++;
+          need = std::min(need, REACH);
+          gone = (dx * dx + dy * dy < need * need);
+        }
+      }
+      if (gone) sink.push_back(i);
+    }
+    for (int k = 0; k < sink.size(); k++) {
+      altitude[sink[k]] = -10;
+      land[sink[k]] = 0;
+    }
+  }
+
 // Trim the islands: erode with a disc of radius 2, grow back, and
   const int R = 2, R2 = R * R + 1;
   std::vector<char> core(W * W, 0), opened(W * W, 0);

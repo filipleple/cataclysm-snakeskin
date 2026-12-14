@@ -72,7 +72,8 @@ struct Hist_faction
   int id;
   std::string name;
   Faction_type type;
-  nc_color color;
+  nc_color color;      // text colour (the terminal's 16)
+  unsigned int rgb;    // Snakeskin: map colour, 0xRRGGBB, distinct per faction
   int founded;
   int ended;           // year, or -1 if it still exists
   int leader;          // figure id, -1 if none
@@ -203,6 +204,7 @@ private:
   void finish();
 
   int  new_faction(Faction_type type, int parent, std::string place);
+  void pick_colors(int faction);   // map colour (rgb) and text colour
   int  new_figure(int faction, int age);
   int  found_settlement(int faction, int island, int population, int founder);
   void settlement_falls(int s, Settlement_state how, std::string text);

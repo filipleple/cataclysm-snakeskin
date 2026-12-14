@@ -83,6 +83,86 @@ const nc_color FACTION_COLORS[] = {
   c_cyan, c_green, c_brown
 };
 
+// Snakeskin: faction map colours.  The terminal has 16 colours, which gave
+// about six factions you could tell apart; on the pixel maps each faction
+// gets a colour of its own instead, picked as far as possible from those of
+// the factions still living.  A breakaway takes a shade near its parent's;
+// bandit gangs share a family of reds, rusts and oranges.  `color` (text)
+// is the nearest terminal colour.
+
+const int TERM_RGB[16][3] = {     // as navdraw.cpp draws the terminal colours
+  {0, 0, 0}, {192, 192, 192}, {192, 0, 0}, {0, 160, 0}, {0, 0, 200},
+  {0, 160, 160}, {180, 0, 180}, {150, 90, 20}, {96, 96, 96},
+  {255, 255, 255}, {255, 80, 80}, {80, 255, 80}, {90, 140, 255},
+  {90, 255, 255}, {255, 140, 200}, {255, 255, 80},
+};
+
+unsigned int term_rgb(nc_color c)
+{
+  const int* q = TERM_RGB[c & 15];
+  return (q[0] << 16) | (q[1] << 8) | q[2];
+}
+
+// "Redmean" distance: cheap and close enough to how far apart colours look
+int color_dist(unsigned int a, unsigned int b)
+{
+  int r1 = (a >> 16) & 255, g1 = (a >> 8) & 255, b1 = a & 255;
+  int r2 = (b >> 16) & 255, g2 = (b >> 8) & 255, b2 = b & 255;
+  int rm = (r1 + r2) / 2, dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
+  return (int)sqrt((float)(((512 + rm) * dr * dr) >> 8) + 4 * dg * dg +
+                   (((767 - rm) * db * db) >> 8));
+}
+
+unsigned int hsv_rgb(float h, float s, float v)
+{
+  h = fmod(h, 360.0f);
+  if (h < 0) h += 360.0f;
+  float c = v * s, x = c * (1 - fabs(fmod(h / 60.0f, 2.0f) - 1)), m = v - c;
+  float r = 0, g = 0, b = 0;
+  if      (h < 60)  { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else              { r = c; b = x; }
+  return ((int)((r + m) * 255) << 16) | ((int)((g + m) * 255) << 8) |
+         (int)((b + m) * 255);
+}
+
+// How far apart two faction colours look on the map, in OKLab (a colour
+// space where equal steps look equal - greens bunch up, blues spread out),
+// x 1000.  Lightness counts for half: a pale and a deep green still read as
+// green on a washed-over island.
+void oklab(unsigned int c, float &L, float &A, float &B)
+{
+  float v[3] = { ((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f,
+                 (c & 255) / 255.0f };
+  for (int i = 0; i < 3; i++) {
+    v[i] = v[i] <= 0.04045f ? v[i] / 12.92f : pow((v[i] + 0.055f) / 1.055f, 2.4f);
+  }
+  float l = cbrt(0.4122214708f * v[0] + 0.5363325363f * v[1] + 0.0514459929f * v[2]);
+  float m = cbrt(0.2119034982f * v[0] + 0.6806995451f * v[1] + 0.1073969566f * v[2]);
+  float s = cbrt(0.0883024619f * v[0] + 0.2817188376f * v[1] + 0.6299787005f * v[2]);
+  L = 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s;
+  A = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s;
+  B = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s;
+}
+
+int faction_dist(unsigned int a, unsigned int b)
+{
+  float L1, A1, B1, L2, A2, B2;
+  oklab(a, L1, A1, B1);
+  oklab(b, L2, A2, B2);
+  float dl = (L1 - L2) * 0.5f, da = A1 - A2, db = B1 - B2;
+  return (int)(1000 * sqrt(dl * dl + da * da + db * db));
+}
+
+// The bandit family
+const unsigned int BANDIT_RGB[] = {
+  0xC8302A, 0xE85A3A, 0x9A2222, 0xD8742A, 0xB04A1C, 0x8E1C3A, 0xF07858,
+  0xC05A50
+};
+
 // Settlers 35%, military 20%, faith 20%, traders 25%
 Faction_type random_civil_type()
 {
@@ -101,6 +181,83 @@ int clamp_int(int v, int lo, int hi)
 }
 
 } // namespace
+
+void History::pick_colors(int faction)
+{
+  Hist_faction &fac = factions[faction];
+  bool bandit = (fac.type == FACTION_BANDITS);
+// What it must stand apart from: the living, plus what the maps already
+// use - ruins grey, the mainland's red, white for you, the magenta ring
+  std::vector<unsigned int> taken;
+  for (int i = 0; i < factions.size(); i++) {
+    if (i == faction || factions[i].ended != -1 || i == fac.parent) continue;
+    if ((factions[i].type == FACTION_BANDITS) != bandit) continue;
+    taken.push_back(factions[i].rgb);
+  }
+  if (!bandit) {
+    taken.push_back(0x6A6A6A);
+    taken.push_back(0x961E19);
+    taken.push_back(0xFFFFFF);
+    taken.push_back(0xFF4FD8);
+    taken.push_back(0x5C8A3C);        // the islands' own green
+    taken.push_back(0x1C2C6E);        // the sea
+    taken.push_back(0xD8742A);        // the bandits' rust and red
+    taken.push_back(0xC8302A);
+  }
+  std::vector<unsigned int> cands;
+  if (bandit) {
+    for (int i = 0; i < sizeof(BANDIT_RGB) / sizeof(BANDIT_RGB[0]); i++) {
+      cands.push_back(BANDIT_RGB[i]);
+    }
+  } else {
+// Hues clear of the bandits' reds, at three strengths
+    const float SV[3][2] = { {0.60f, 1.00f}, {0.85f, 0.85f}, {0.70f, 0.62f} };
+    for (int hue = 32; hue <= 328; hue += 4) {
+      for (int t = 0; t < 3; t++) {
+        cands.push_back(hsv_rgb(hue, SV[t][0], SV[t][1]));
+      }
+    }
+  }
+// A breakaway keeps a family likeness: a shade near its parent's colour,
+// but not so near it can't be told apart
+  bool kin = (!bandit && fac.parent >= 0 && fac.parent < factions.size() &&
+              factions[fac.parent].type != FACTION_BANDITS);
+  unsigned int best = cands[0];
+  int best_score = -1;
+  for (int pass = 0; pass < 2 && best_score < 0; pass++) {
+    for (int i = 0; i < cands.size(); i++) {
+      if (kin && pass == 0) {
+        int d = faction_dist(cands[i], factions[fac.parent].rgb);
+        if (d < 60 || d > 130) continue;
+      }
+      int score = 9999;
+      for (int k = 0; k < taken.size(); k++) {
+        score = std::min(score, faction_dist(cands[i], taken[k]));
+      }
+      score += rng(0, 8);             // so every world isn't the same
+      if (score > best_score) {
+        best_score = score;
+        best = cands[i];
+      }
+    }
+  }
+  fac.rgb = best;
+// The text colour: the nearest terminal colour of the right kind
+  if (bandit) {
+    fac.color = color_dist(best, term_rgb(c_red)) <
+                color_dist(best, term_rgb(c_ltred)) ? c_red : c_ltred;
+  } else {
+    int ncol = sizeof(FACTION_COLORS) / sizeof(FACTION_COLORS[0]);
+    int bd = 99999;
+    for (int c = 0; c < ncol; c++) {
+      int d = color_dist(best, term_rgb(FACTION_COLORS[c]));
+      if (d < bd) {
+        bd = d;
+        fac.color = FACTION_COLORS[c];
+      }
+    }
+  }
+}
 
 std::string faction_type_name(Faction_type type)
 {
@@ -411,24 +568,8 @@ int History::new_faction(Faction_type type, int parent, std::string place)
   fac.leader = -1;
   fac.parent = parent;
   fac.wealth = rng(5, 20) + (type == FACTION_TRADERS ? 30 : 0);
-  if (type == FACTION_BANDITS) {
-    fac.color = one_in(2) ? c_ltred : c_red;
-  } else {
-    int ncol = sizeof(FACTION_COLORS) / sizeof(FACTION_COLORS[0]);
-    fac.color = FACTION_COLORS[fac.id % ncol];
-    for (int c = 0; c < ncol; c++) {
-      bool used = false;
-      for (int i = 0; i < factions.size(); i++) {
-        if (factions[i].ended == -1 && factions[i].color == FACTION_COLORS[c]) {
-          used = true;
-        }
-      }
-      if (!used) {
-        fac.color = FACTION_COLORS[c];
-        break;
-      }
-    }
-  }
+  fac.color = c_white;
+  fac.rgb = 0xFFFFFF;
 // Grow everyone's relation tables
   for (int i = 0; i < factions.size(); i++) {
     int rel = rng(-20, 20);
@@ -450,6 +591,7 @@ int History::new_faction(Faction_type type, int parent, std::string place)
   fac.allied.push_back(false);
   factions.push_back(fac);
   int id = fac.id;
+  pick_colors(id);
   factions[id].leader = new_figure(id, rng(30, 55));
   return id;
 }
@@ -1270,7 +1412,7 @@ void History::faction_affairs()
       for (int k = 0; k < own.size(); k++) touched.insert(own[k]);
       std::string old = factions[f].name;
       factions[f].type = FACTION_BANDITS;
-      factions[f].color = c_ltred;
+      pick_colors(f);
       for (int o = 0; o < factions.size(); o++) {
         if (o != f) {
           factions[f].relations[o] = factions[o].relations[f] = -100;
@@ -1769,7 +1911,7 @@ std::string load_str(std::istream &in);
 
 void History::save_data(std::ostream& out)
 {
-  out << "HISTORY 1\n";
+  out << "HISTORY 2\n";
   out << fall_year << " " << present_year << " " << year << " " <<
          save_str(mainland_city) << "\n";
   out << islands.size() << "\n";
@@ -1794,6 +1936,7 @@ void History::save_data(std::ostream& out)
            int(f.color) << " " << f.founded << " " << f.ended << " " <<
            f.leader << " " << f.parent << " " << f.wealth << " " <<
            f.relations.size();
+    out << " " << f.rgb;      // HISTORY 2
     for (int k = 0; k < f.relations.size(); k++) {
       out << " " << f.relations[k] << " " << f.war_since[k] << " " <<
              (f.allied[k] ? 1 : 0);
@@ -1856,6 +1999,8 @@ bool History::load_data(std::istream& in, Worldmap* w)
           f.wealth >> rels;
     f.type = Faction_type(type);
     f.color = nc_color(color);
+    f.rgb = term_rgb(f.color);     // older saves: the colour they had
+    if (version >= 2) in >> f.rgb;
     f.relations.resize(rels);
     f.war_since.resize(rels);
     f.allied.resize(rels);

@@ -462,11 +462,13 @@ void political_page(Worldmap* world)
   if (!PIX_ON) draw_world_overview(w, world, 0, 0, MAP_COLS, MAP_ROWS, true);
   put(w, PANEL_X + 1, 0, c_ltblue, PANEL_W - 2, "Who holds the islands");
   int y = 2;
+  std::vector<std::pair<int, unsigned int> > swatch;   // row, map colour
   for (int f = 0; f < h.factions.size() && y < SCREEN_Y - 6; f++) {
     if (h.factions[f].ended != -1) {
       continue;
     }
     w.putch(PANEL_X + 1, y, h.factions[f].color, c_black, '#');
+    swatch.push_back(std::make_pair(y, h.factions[f].rgb));
     std::vector<std::string> nm = wrap(h.factions[f].name, PANEL_W - 4);
     for (int k = 0; k < nm.size() && y < SCREEN_Y - 6; k++) {
       put(w, PANEL_X + 3, y++, c_ltgray, PANEL_W - 4, nm[k]);
@@ -483,6 +485,22 @@ void political_page(Worldmap* world)
   w.refresh();
   if (PIX_ON) {
     draw_world_pixels(world, true, true);
+// Snakeskin: the key in the factions' own map colours, over the # marks
+    int fw, fh, pw, ph;
+    get_font_size(fw, fh);
+    unsigned int* px = tiles_buffer(pw, ph);
+    for (int i = 0; px && i < swatch.size(); i++) {
+      int x0 = (PANEL_X + 1) * fw, y0 = swatch[i].first * fh;
+      int sz = std::min(fw, fh) - 2;
+      int top = y0 + (fh - sz) / 2;
+      for (int yy = top - 1; yy <= top + sz; yy++) {
+        for (int xx = x0 - 1; xx <= x0 + sz; xx++) {
+          if (xx < 0 || yy < 0 || xx >= pw || yy >= ph) continue;
+          bool edge = (yy == top - 1 || yy == top + sz || xx == x0 - 1 || xx == x0 + sz);
+          px[yy * pw + xx] = edge ? 0x000000 : swatch[i].second;
+        }
+      }
+    }
     present_screen();
   }
   input();
@@ -799,8 +817,8 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
           if (hi && hi->settlement >= 0 && hi->settlement < h.settlements.size()) {
             int f = h.settlements[hi->settlement].faction;
             if (f >= 0 && f < h.factions.size()) {
-              const int* q = NC_RGB[h.factions[f].color & 15];
-              c = pix_rgb(q[0], q[1], q[2]);
+              unsigned int q = h.factions[f].rgb;
+              c = pix_rgb((q >> 16) & 255, (q >> 8) & 255, q & 255);
               a = political ? 150 : 95;
             }
           }
@@ -829,8 +847,8 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
             int s = h.settlement_near(id, Point(x, y));
             int f = (s >= 0) ? h.settlements[s].faction : -1;
             if (f >= 0 && f < h.factions.size()) {
-              const int* q = NC_RGB[h.factions[f].color & 15];
-              c = pix_rgb(q[0], q[1], q[2]);
+              unsigned int q = h.factions[f].rgb;
+              c = pix_rgb((q >> 16) & 255, (q >> 8) & 255, q & 255);
             }
           }
           if (c == pix_rgb(70, 70, 70)) {        // ruins: drain the colour
@@ -869,8 +887,8 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
           cy = PIX_OY + (st.pos.y * 2 + 1) * M / (2 * W);
       unsigned int fill = pix_rgb(90, 90, 90);
       if (alive && st.faction >= 0 && st.faction < h.factions.size()) {
-        const int* q = NC_RGB[h.factions[st.faction].color & 15];
-        fill = pix_rgb(q[0], q[1], q[2]);
+        unsigned int q = h.factions[st.faction].rgb;
+        fill = pix_rgb((q >> 16) & 255, (q >> 8) & 255, q & 255);
       }
       for (int dy = -R - 1; dy <= R + 1; dy++) {
         for (int dx = -R - 1; dx <= R + 1; dx++) {
@@ -1291,6 +1309,9 @@ bool start_picker(Worldmap* world)
     int sel_row = list_top;             // Snakeskin: the highlighted row, for scrolling
     std::string sel_text;
     int rows = SCREEN_Y - list_top - details - 1;
+// Snakeskin: names in their faction's own map colour, drawn over the text
+    struct Tint { int x, y; std::string s; unsigned int rgb; };
+    std::vector<Tint> tints;
     if (sel < top) top = sel;
     if (sel >= top + rows) top = sel - rows + 1;
     for (int i = 0; i < rows && top + i < cands.size(); i++) {
@@ -1312,6 +1333,10 @@ bool start_picker(Worldmap* world)
         w.putstr_n(X, y, c_black, c_ltgray, PW, "%s", sel_text.c_str());
       } else {
         put(w, X, y, ruin ? c_dkgray : cf.color, 16, cs.name);
+        if (!ruin) {
+          Tint t = { X, y, cs.name.substr(0, 16), cf.rgb };
+          tints.push_back(t);
+        }
         put(w, X + 17, y, c_ltgray, 9, kind);
         put(w, X + 27, y, difficulty_color(c.score), PW - 27, difficulty_word(c.score));
       }
@@ -1325,7 +1350,9 @@ bool start_picker(Worldmap* world)
       put(w, X, y++, c_white, PW, "Ruins of " + st.name + ", " + h.islands[st.island].name);
       put(w, X, y++, c_ltgray, PW, "nobody left alive");
     } else {
-      put(w, X, y++, fac.color, PW - EC, fac.name);
+      put(w, X, y, fac.color, PW - EC, fac.name);
+      Tint t = { X, y++, fac.name.substr(0, std::max(0, PW - EC)), fac.rgb };
+      tints.push_back(t);
       put(w, X, y++, c_white, PW - EC, st.name + ", " + h.islands[st.island].name);
       put(w, X, y++, c_ltgray, PW - EC, faction_type_name(fac.type) + ", " +
           num(st.population) + " people");
@@ -1351,6 +1378,9 @@ bool start_picker(Worldmap* world)
       PICK_RING = s;
       draw_world_pixels(world, false, true);
       PICK_RING = -1;
+      for (int i = 0; i < tints.size(); i++) {
+        tiles_text_cells(tints[i].x, tints[i].y, tints[i].s.c_str(), tints[i].rgb);
+      }
       present_screen();
     }
     long ch = input_scrolling(X, sel_row, PW, sel_text, c_black, c_ltgray);
