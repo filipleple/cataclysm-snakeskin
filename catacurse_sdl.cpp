@@ -4,6 +4,11 @@
 // data/termfont (a Windows .fon bitmap font: the same pixels as the Windows
 // build, no FreeType), and PNGs through SDL_image.  Scripted runs (--keys)
 // open no window at all, so they run headless.
+//
+// In the browser (Emscripten, Makefile.emscripten) the window is a fixed
+// 960x640 canvas that the page scales, waits and sleeps hand control back to
+// the browser through Asyncify, and nothing is written beside the game but
+// the save folder (web/shell.html keeps it in IndexedDB).
 #include "catacurse_plat.h"
 #ifdef SNAKESKIN_SDL
 #define SDL_MAIN_HANDLED          // main() stays in main.cpp
@@ -16,6 +21,9 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #ifdef _WIN32
 #include <direct.h>
 #else
@@ -131,6 +139,9 @@ void blend_px(unsigned int *dst, unsigned int rgb)
 // ---- The window
 void save_window_cfg()
 {
+#ifdef __EMSCRIPTEN__
+    return;                            // the page sizes the canvas
+#endif
     if (!sdl_window || SCRIPT_MODE) return;
     bool maxed = (SDL_GetWindowFlags(sdl_window) & SDL_WINDOW_MAXIMIZED) != 0;
     int w = saved_w, h = saved_h;
@@ -172,8 +183,15 @@ unsigned int *plat_init(int w, int h, int font_w, int font_h_want, const std::st
         fprintf(stderr, "Snakeskin: no video: %s\n", SDL_GetError());
         return back.data();
     }
+#ifdef __EMSCRIPTEN__
+// The canvas is the back buffer, 1:1; the page scales it with CSS and SDL
+// maps the mouse back through that scale
+    int cw = w, ch = h, maxed = 0;
+    Uint32 win_flags = 0;
+#else
 // The last size and whether it was maximised (window.cfg), else 1:1
     int cw = w, ch = h, maxed = 0;
+    Uint32 win_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
     {
         std::ifstream cfg("window.cfg");
         int a = 0, b = 0, m = 0;
@@ -184,10 +202,11 @@ unsigned int *plat_init(int w, int h, int font_w, int font_h_want, const std::st
         cw = std::min(cw, dm.w);
         ch = std::min(ch, dm.h - 60);
     }
+#endif
     saved_w = cw;
     saved_h = ch;
     sdl_window = SDL_CreateWindow("Snakeskin", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                  cw, ch, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+                                  cw, ch, win_flags);
     if (!sdl_window) {
         fprintf(stderr, "Snakeskin: couldn't open a window: %s\n", SDL_GetError());
         return back.data();
@@ -255,8 +274,12 @@ void plat_pump()
     while (SDL_PollEvent(&ev)) {
         switch (ev.type) {
             case SDL_QUIT:
+#ifdef __EMSCRIPTEN__
+                break;                 // the page is going away; nothing to close
+#else
                 save_window_cfg();
                 exit(0);
+#endif
             case SDL_WINDOWEVENT:
                 if (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
                     ev.window.event == SDL_WINDOWEVENT_RESIZED) {
@@ -316,6 +339,10 @@ void plat_pump()
 
 void plat_wait(int ms)
 {
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(ms);              // let the browser deliver the events
+    return;
+#endif
     if (sdl_video) SDL_WaitEventTimeout(NULL, ms);
     else SDL_Delay(ms);
 }
@@ -327,6 +354,10 @@ unsigned long plat_ticks()
 
 void plat_sleep(int ms)
 {
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(ms);
+    return;
+#endif
     SDL_Delay(ms);
 }
 
@@ -402,6 +433,9 @@ void plat_flush_keys()
 void plat_message(const char *text)
 {
     fprintf(stderr, "Snakeskin: %s\n", text);
+#ifdef __EMSCRIPTEN__
+    return;                            // the console has it; no alert() over the game
+#endif
     if (sdl_window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Snakeskin", text, sdl_window);
 }
 

@@ -13,3 +13,5 @@ window.cfg
 *.dll
 objsdl/
 /snakeskin
+objweb/
+dist/
