@@ -313,6 +313,8 @@ public:
  */
   bool setup_new_game(int world_index = -1);
   void opening_lines();      // Snakeskin: the first messages, from your start
+  void castaway_wreck();     // what the sea left on the beach with you
+  int castaway_harbor();     // the living harbor a castaway makes for
 
 /**** Engine - Main loop functions ****/
   bool main_loop();

@@ -137,6 +137,21 @@ bool Game::setup_ui()
 void Game::opening_lines()
 {
   History &h = worldmap->history;
+  if (home_settlement >= 0 && home_settlement < h.settlements.size() &&
+      home_faction < 0) {                 // a castaway, by a ruin
+    Hist_settlement &r = h.settlements[home_settlement];
+    std::string isl = (r.island >= 0 && r.island < h.islands.size()) ?
+                      h.islands[r.island].name : std::string("an island");
+    add_msg("<c=yellow>You wake on the sand of %s. Wreckage is strewn along the tide "
+            "line. Inland stand the ruins of %s, empty.<c=/>", isl.c_str(), r.name.c_str());
+    int hb = castaway_harbor();
+    if (hb >= 0) {
+      add_msg("<c=yellow>Before the storm took the boat you saw the lights of %s, away "
+              "to the %s.<c=/>", h.settlements[hb].name.c_str(),
+              direction_to(r.pos, h.settlements[hb].pos).c_str());
+    }
+    return;
+  }
   if (home_settlement < 0 || home_settlement >= h.settlements.size() ||
       home_faction < 0 || home_faction >= h.factions.size()) {
     add_msg("<c=yellow>You wash up on a strange shore with nothing but the clothes on your back.<c=/>");
@@ -288,7 +303,10 @@ bool Game::setup_new_game(int world_index)
   if (home_settlement < 0 || home_settlement >= hist.settlements.size()) {
     home_settlement = worldmap->start_settlement;
   }
-  home_faction = (home_settlement >= 0) ? hist.settlements[home_settlement].faction : -1;
+  bool castaway = (home_settlement >= 0 &&
+                   hist.settlements[home_settlement].state != SETTLEMENT_ALIVE);
+  home_faction = (home_settlement >= 0 && !castaway) ?
+                 hist.settlements[home_settlement].faction : -1;
   home_role = START_CHOICE.role;
   story_chapter = 1;
   story_target = story_target2 = -1;
@@ -306,7 +324,19 @@ bool Game::setup_new_game(int world_index)
 // Snakeskin: start at your settlement's harbor
   Point start(-1, -1);
   bool at_port = false;
-  if (home_settlement >= 0) {
+  if (castaway) {                        // the beach nearest the ruin
+    Point r = hist.settlements[home_settlement].pos;
+    std::vector<Point> pts = worldmap->get_island_points(worldmap->get_island_id(r.x, r.y));
+    int best = 9999;
+    for (int i = 0; i < pts.size(); i++) {
+      Worldmap_tile* t = worldmap->get_tile(pts[i].x, pts[i].y);
+      if (!t || !t->terrain || t->terrain->name != "beach" ||
+          worldmap->footprint_settlement(pts[i].x, pts[i].y) != -1) continue;
+      int d = rl_dist(pts[i], r);
+      if (d < best) { best = d; start = pts[i]; }
+    }
+    if (start.x == -1) start = r;
+  } else if (home_settlement >= 0) {
     start = hist.settlements[home_settlement].pos;
     at_port = true;
   }
@@ -363,6 +393,7 @@ bool Game::setup_new_game(int world_index)
     player->pos = best;
   }
   faction_start();        // money, standing, charts; nomads and bandits get a boat
+  if (castaway) castaway_wreck();
   if (TESTING_MODE && (boat.exists || place_boat_near_player())) {   // --test: start aboard
     player->pos = to_local(boat.pos);
     aboard = true;

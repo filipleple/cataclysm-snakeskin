@@ -65,7 +65,9 @@ void Game::script_report()
   }
   out << "\n";
   History &h = worldmap->history;
-  if (home_settlement >= 0 && home_settlement < h.settlements.size()) {
+  if (home_settlement >= 0 && home_settlement < h.settlements.size() && home_faction < 0) {
+    out << "home castaway at the ruins of " << h.settlements[home_settlement].name << "\n";
+  } else if (home_settlement >= 0 && home_settlement < h.settlements.size()) {
     out << "home " << h.settlements[home_settlement].name << " of " <<
            h.factions[home_faction].name << " (" <<
            faction_type_name(h.factions[home_faction].type) << "), story chapter " <<

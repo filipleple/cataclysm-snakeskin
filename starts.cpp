@@ -91,6 +91,19 @@ const Start_role ROLES_BANDITS[] = {
     9, 10, 11, 11, { SKILL_DRIVING, SKILL_BARTER, SKILL_SPEECH, NOSK }, { 2, 2, 1, 0 },
     { NULL }, 40 },
 };
+// Castaways (a ruined island): every one can cut (a knife or the hatchet) and
+// knows enough survival to twist rope; the wreck on the beach does the rest
+const Start_role ROLES_CASTAWAY[] = {
+  { "Deckhand", "Went over the side with the rigging. Knows knots.",
+    10, 11, 10, 9, { SKILL_SURVIVAL, SKILL_DRIVING, SKILL_DODGE, NOSK }, { 2, 1, 1, 0 },
+    { "pocket knife", "rope", NULL }, 0 },
+  { "Woodcutter", "Knows how a tree wants to fall.",
+    12, 10, 9, 9, { SKILL_SURVIVAL, SKILL_CONSTRUCTION, SKILL_CUT, NOSK }, { 1, 2, 1, 0 },
+    { "hatchet", NULL }, 0 },
+  { "Beachcomber", "Lives off what the tide brings in.",
+    10, 10, 12, 10, { SKILL_SURVIVAL, SKILL_COOKING, SKILL_FIRST_AID, NOSK }, { 2, 1, 1, 0 },
+    { "pocket knife", "2 bandages", "2 beef jerky", NULL }, 0 },
+};
 #undef NOSK
 
 } // namespace
@@ -98,6 +111,7 @@ const Start_role ROLES_BANDITS[] = {
 const Start_role* start_roles(int faction_type, int &count)
 {
   count = 3;
+  if (faction_type < 0) return ROLES_CASTAWAY;
   switch (faction_type) {
     case FACTION_MILITARY: return ROLES_MILITARY;
     case FACTION_FAITH:    return ROLES_FAITH;
@@ -141,16 +155,53 @@ void add_reason(std::string* why, const std::string &r)
 
 } // namespace
 
+bool castaway_site(Worldmap* world, int s)
+{
+  History &h = world->history;
+  if (s < 0 || s >= h.settlements.size()) return false;
+  Hist_settlement &st = h.settlements[s];
+  if (st.state == SETTLEMENT_ALIVE) return false;
+  int isl = world->get_island_id(st.pos.x, st.pos.y);
+  if (isl < 0 || isl == world->get_mainland_id()) return false;
+  for (int o = 0; o < h.settlements.size(); o++) {
+    Hist_settlement &ot = h.settlements[o];
+    if (o == s || world->get_island_id(ot.pos.x, ot.pos.y) != isl) continue;
+    if (ot.state == SETTLEMENT_ALIVE) return false;      // somebody lives here
+    if (o < s) return false;                             // one ruin speaks for the island
+  }
+  std::vector<Point> pts = world->get_island_points(isl);
+  int woods = 0, beach = 0;
+  for (int i = 0; i < pts.size(); i++) {
+    Worldmap_tile* t = world->get_tile(pts[i].x, pts[i].y);
+    if (!t || !t->terrain) continue;
+    const std::string &n = t->terrain->name;
+    if (n == "forest" || n == "deep forest" || n == "pine woods" || n == "wild orchard" ||
+        n == "mangrove") woods++;
+    if (n == "beach") beach++;
+  }
+  if (woods < 2 || beach < 1) return false;
+  for (int o = 0; o < h.settlements.size(); o++) {
+    Hist_settlement &ot = h.settlements[o];
+    if (ot.state == SETTLEMENT_ALIVE && ot.faction >= 0 &&
+        h.factions[ot.faction].type != FACTION_BANDITS && rl_dist(ot.pos, st.pos) <= 45) {
+      return true;
+    }
+  }
+  return false;
+}
+
 int start_difficulty(Worldmap* world, int s, std::string* why)
 {
   if (why) why->clear();
   History &h = world->history;
   if (s < 0 || s >= h.settlements.size()) return 0;
   Hist_settlement &st = h.settlements[s];
-  int fac = st.faction;
+  bool castaway = (st.state != SETTLEMENT_ALIVE);
+  int fac = castaway ? -1 : st.faction;
   Faction_type kind = (fac >= 0 && fac < h.factions.size()) ? h.factions[fac].type
                                                              : FACTION_SETTLERS;
-  int score = kind_base(kind);
+  int score = castaway ? 3 : kind_base(kind);
+  if (castaway) add_reason(why, "no boat, no friends, no money");
   if (kind == FACTION_BANDITS) add_reason(why, "everyone else wants you dead");
 
 // How far to the dead mainland
@@ -225,6 +276,7 @@ nc_color difficulty_color(int score)
 std::string start_blurb(int faction_type)
 {
   switch (faction_type) {
+    case -1:               return "Castaway. A ruined island, a wreck on the beach, and the sea all round.";
     case FACTION_SETTLERS: return "Fishing folk. Cheap food, few enemies.";
     case FACTION_MILITARY: return "Soldiers. You start armed; their wars are yours.";
     case FACTION_FAITH:    return "A congregation. Quiet islands; others trust you.";
@@ -319,6 +371,7 @@ void Game::faction_start()
     case FACTION_MILITARY: cash = 60;  break;
     case FACTION_NOMADS:   cash = 15;  break;
     case FACTION_BANDITS:  cash = 20;  break;
+    case -1:               cash = 3;   break;     // a castaway's pockets
     default:               cash = 40;  break;
   }
   cash += extra;
@@ -350,6 +403,13 @@ void Game::faction_start()
   }
 // What you know of the sea
   ensure_chart();
+  if (kind < 0) {                    // a castaway saw one harbor's lights before the wreck
+    int hb = castaway_harbor();
+    if (hb >= 0) {
+      know_harbor(hb);
+      reveal_chart(h.settlements[hb].pos, 1, false);
+    }
+  }
   for (int s = 0; s < h.settlements.size(); s++) {
     Hist_settlement &st = h.settlements[s];
     if (st.state != SETTLEMENT_ALIVE || s == home_settlement) continue;
@@ -366,6 +426,58 @@ void Game::faction_start()
     if (learn) {
       know_harbor(s);
       reveal_chart(st.pos, 1, false);
+    }
+  }
+}
+
+// The nearest living harbor a castaway could make for (not a lair)
+int Game::castaway_harbor()
+{
+  History &h = worldmap->history;
+  if (home_settlement < 0 || home_settlement >= h.settlements.size()) return -1;
+  Point from = h.settlements[home_settlement].pos;
+  int best = -1, best_d = 9999;
+  for (int s = 0; s < h.settlements.size(); s++) {
+    Hist_settlement &st = h.settlements[s];
+    if (st.state != SETTLEMENT_ALIVE || st.faction < 0 ||
+        h.factions[st.faction].type == FACTION_BANDITS) continue;
+    int d = rl_dist(st.pos, from);
+    if (d < best_d) { best_d = d; best = s; }
+  }
+  return best;
+}
+
+// Wreckage along the tide line round a castaway: two logs, a little rope,
+// rags, planks, something to eat and drink, a lighter.  With the trees on
+// the island and the knife or hatchet you came with, enough for a raft.
+void Game::castaway_wreck()
+{
+  const char* what[] = { "2 log", "2 rope", "6 rag", "3 wood plank", "2 water",
+                         "2 beef jerky", "1 lighter" };
+  std::vector<Tripoint> spots;
+  for (int r = 1; r <= 6 && spots.size() < 14; r++) {
+    for (int dx = -r; dx <= r; dx++) {
+      for (int dy = -r; dy <= r; dy++) {
+        if (abs(dx) != r && abs(dy) != r) continue;
+        Tripoint p(player->pos.x + dx, player->pos.y + dy, player->pos.z);
+        if (map->has_flag(TF_WATER, p) || map->move_cost(p.x, p.y, p.z) <= 0 ||
+            map->furniture_at(p)) continue;
+        spots.push_back(p);
+      }
+    }
+  }
+  if (spots.empty()) spots.push_back(player->pos);
+  for (int i = 0; i < sizeof(what) / sizeof(what[0]); i++) {
+    std::string n = what[i];
+    size_t sp = n.find(' ');
+    int count = atoi(n.substr(0, sp).c_str());
+    Item_type* t = ITEM_TYPES.lookup_name(n.substr(sp + 1));
+    if (!t) continue;
+    Tripoint p = spots[rng(0, spots.size() - 1)];
+    for (int c = 0; c < count; c++) {
+      Item it(t);
+      it.prep_for_generation();
+      map->add_item(it, p);
     }
   }
 }

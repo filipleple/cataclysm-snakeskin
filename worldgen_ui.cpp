@@ -1114,8 +1114,10 @@ bool role_screen(Worldmap* world, int s)
   History &h = world->history;
   Hist_settlement &st = h.settlements[s];
   Hist_faction &fac = h.factions[st.faction];
+  bool castaway = (st.state != SETTLEMENT_ALIVE);
+  int kind = castaway ? -1 : (int)fac.type;
   int count = 0;
-  const Start_role* roles = start_roles(fac.type, count);
+  const Start_role* roles = start_roles(kind, count);
   int sel = 0;
   static bool name_rolled = false;      // a name we picked, not one typed in
   if (START_CHOICE.name.empty()) {
@@ -1128,11 +1130,16 @@ bool role_screen(Worldmap* world, int s)
   while (true) {
     w.clear();
     int x = 2, W = SCREEN_X - 4, y = 1;
-    put(w, x, y++, c_ltblue, W, "YOUR PLACE IN " + fac.name);
-    put(w, x, y++, c_ltgray, W, st.name + " on " + h.islands[st.island].name +
-        ", " + faction_type_name(fac.type));
+    if (castaway) {
+      put(w, x, y++, c_ltblue, W, "CAST AWAY");
+      put(w, x, y++, c_ltgray, W, "The ruins of " + st.name + " on " + h.islands[st.island].name);
+    } else {
+      put(w, x, y++, c_ltblue, W, "YOUR PLACE IN " + fac.name);
+      put(w, x, y++, c_ltgray, W, st.name + " on " + h.islands[st.island].name +
+          ", " + faction_type_name(fac.type));
+    }
     y++;
-    std::vector<std::string> bl = wrap(start_blurb(fac.type), W);
+    std::vector<std::string> bl = wrap(start_blurb(kind), W);
     for (int i = 0; i < bl.size(); i++) put(w, x, y++, c_white, W, bl[i]);
     y++;
     for (int i = 0; i < count; i++) {
@@ -1167,7 +1174,7 @@ bool role_screen(Worldmap* world, int s)
     put(w, x, SCREEN_Y - 1, c_dkgray, W,
         "a-c, j/k: role   n: name   s: sex   w: season   Enter: start   Esc: back");
     w.refresh();
-    {                                   // Snakeskin: your faction's emblem
+    if (!castaway) {                    // Snakeskin: your faction's emblem
       int fw, fh;
       get_font_size(fw, fh);
       int size = 16 * fw;
@@ -1243,7 +1250,7 @@ bool start_picker(Worldmap* world)
   struct Cand { int s, score; std::string why; };
   std::vector<Cand> cands;
   for (int s = 0; s < h.settlements.size(); s++) {
-    if (h.settlements[s].state != SETTLEMENT_ALIVE) continue;
+    if (h.settlements[s].state != SETTLEMENT_ALIVE && !castaway_site(world, s)) continue;
     Cand c;
     c.s = s;
     c.score = start_difficulty(world, s, &c.why);
@@ -1293,16 +1300,18 @@ bool start_picker(Worldmap* world)
       int y = list_top + i;
 // Snakeskin: the short kind in the list ("military remnant" overran the
 // difficulty); the full one is in the details below
-      std::string kind = faction_type_name(cf.type);
-      if (cf.type == FACTION_MILITARY) kind = "military";
-      if (cf.type == FACTION_NOMADS) kind = "nomads";
+      bool ruin = (cs.state != SETTLEMENT_ALIVE);
+      std::string kind = ruin ? "castaway" : faction_type_name(cf.type);
+      if (!ruin && cf.type == FACTION_MILITARY) kind = "military";
+      if (!ruin && cf.type == FACTION_NOMADS) kind = "nomads";
       if (top + i == sel) {
         sel_row = y;
         sel_text = cs.name.substr(0, 16) + std::string(17 - std::min(16, (int)cs.name.size()), ' ') +
-                   faction_type_name(cf.type) + "  " + difficulty_word(c.score);
+                   (ruin ? std::string("castaway") : faction_type_name(cf.type)) + "  " +
+                   difficulty_word(c.score);
         w.putstr_n(X, y, c_black, c_ltgray, PW, "%s", sel_text.c_str());
       } else {
-        put(w, X, y, cf.color, 16, cs.name);
+        put(w, X, y, ruin ? c_dkgray : cf.color, 16, cs.name);
         put(w, X + 17, y, c_ltgray, 9, kind);
         put(w, X + 27, y, difficulty_color(c.score), PW - 27, difficulty_word(c.score));
       }
@@ -1310,11 +1319,18 @@ bool start_picker(Worldmap* world)
     int y = SCREEN_Y - details;
     int emblem_y = y;
     const int EC = 9;                   // Snakeskin: the faction's emblem, right
-    put(w, X, y++, fac.color, PW - EC, fac.name);
-    put(w, X, y++, c_white, PW - EC, st.name + ", " + h.islands[st.island].name);
-    put(w, X, y++, c_ltgray, PW - EC, faction_type_name(fac.type) + ", " +
-        num(st.population) + " people");
-    std::vector<std::string> l = wrap(start_blurb(fac.type), PW - EC);
+    bool ruin = (st.state != SETTLEMENT_ALIVE);
+    if (ruin) {
+      put(w, X, y++, c_ltgray, PW, "Castaway");
+      put(w, X, y++, c_white, PW, "Ruins of " + st.name + ", " + h.islands[st.island].name);
+      put(w, X, y++, c_ltgray, PW, "nobody left alive");
+    } else {
+      put(w, X, y++, fac.color, PW - EC, fac.name);
+      put(w, X, y++, c_white, PW - EC, st.name + ", " + h.islands[st.island].name);
+      put(w, X, y++, c_ltgray, PW - EC, faction_type_name(fac.type) + ", " +
+          num(st.population) + " people");
+    }
+    std::vector<std::string> l = wrap(start_blurb(ruin ? -1 : (int)fac.type), PW - EC);
     for (int i = 0; i < l.size() && i < 3; i++) put(w, X, y++, c_ltgray, PW, l[i]);
     put(w, X, y++, difficulty_color(cands[sel].score), PW,
         difficulty_word(cands[sel].score));
@@ -1326,7 +1342,7 @@ bool start_picker(Worldmap* world)
       put(w, X, SCREEN_Y - 1, c_dkgray, PW, hint);
     }
     w.refresh();
-    {
+    if (!ruin) {
       int fw, fh;
       get_font_size(fw, fh);
       draw_faction_emblem(h, st.faction, (X + PW - EC + 1) * fw, emblem_y * fh, (EC - 1) * fw);

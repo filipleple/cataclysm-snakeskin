@@ -431,6 +431,18 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   real boat is $150 instead (a raft is replaced by the Gull). Test commands `{cash:n}`,
   `{goto:shore}` (dry tile beside deep water).
 
+### 6.7c Castaway starts (2026-12-14)
+- The start picker also lists ruins (`castaway_site`, starts.cpp): a dead settlement on a
+  non-mainland island with nobody living on it, the lowest-index ruin per island, >= 2 wooded
+  world tiles and a beach, a living non-bandit harbor within 45 lg. Shown as "castaway"
+  (base difficulty 3 + the usual location reasons). `set_start(ruin)` works as for a harbor.
+- In play: `home_settlement` = the ruin, `home_faction` = -1 (so `home_kind()` = -1:
+  `start_roles(-1)` = Deckhand / Woodcutter / Beachcomber, all survival >= 1 and a knife or
+  hatchet; $3). You start on the island's beach tile nearest the ruin; `castaway_wreck`
+  scatters 2 logs, 2 rope, 6 rags, 3 planks, 2 water, 2 jerky and a lighter round you;
+  `castaway_harbor` (nearest living non-bandit harbor) is known and named in the opening.
+  Raft = 6 logs (2 + four trees) and 4 rope (2-3 + one from the rags).
+
 ### 6.8 Economy and quests
 - Contracts: pay = crates*value*20% + dist*crates + 15 (traders +25%); deadline = dist*TURNS_PER_LEAGUE*2
   + 1h; fast bonus +20%; missed deadline = interest, then theft (6.28). Hold mirrored as items (`cargo.cpp`).

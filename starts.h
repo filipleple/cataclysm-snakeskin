@@ -19,6 +19,11 @@ int start_difficulty(Worldmap* world, int s, std::string* why = NULL);
 std::string difficulty_word(int score);   // Easy .. Brutal
 nc_color difficulty_color(int score);
 std::string start_blurb(int faction_type); // one line about that kind of start
+                                           // (-1: a castaway)
+// A ruin you can be cast away at: on a wooded island with a beach and nobody
+// living on it, not the mainland, the one ruin chosen per island, and a living
+// harbor within 45 leagues to make for
+bool castaway_site(Worldmap* world, int s);
 
 // What you did for your faction.  Sets your stats, skills and kit in place of
 // the old stats / traits / profession screens.
@@ -32,7 +37,7 @@ struct Start_role
   const char* items[6];       // NULL ends the list; "3 bandages" = three
   int cash;                   // added to the faction's starting money
 };
-const Start_role* start_roles(int faction_type, int &count);
+const Start_role* start_roles(int faction_type, int &count);   // -1: castaways
 
 // The choice made on the start screens (worldgen_ui.cpp, start_picker)
 struct Start_choice
