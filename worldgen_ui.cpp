@@ -907,7 +907,7 @@ void draw_world_pixels(Worldmap* world, bool political, bool final)
   if (final && ring_s >= 0 && ring_s < h.settlements.size()) {
     for (int k = ring_s; k == ring_s; k++) {
       Hist_settlement &st = h.settlements[k];
-      if (st.state != SETTLEMENT_ALIVE) continue;
+      if (st.state != SETTLEMENT_ALIVE && PICK_RING < 0) continue;   // castaways: picker only
       int cx = PIX_OX + (st.pos.x * 2 + 1) * M / (2 * W),
           cy = PIX_OY + (st.pos.y * 2 + 1) * M / (2 * W);
       int rr = R + 5;
@@ -1262,6 +1262,43 @@ static long input_scrolling(int x, int y, int width, const std::string &text,
   return ch;
 }
 
+// Snakeskin: which start the mouse is over, as an index into `starts`
+// (settlement ids, the picker's order): a row of the list, or on the map the
+// start on the island under it, else the nearest within 6 leagues.  -1: none.
+int picker_hit(Worldmap* world, const std::vector<int> &starts, int top, int rows,
+               int list_top, int list_x, int list_w)
+{
+  int mx, my;
+  if (!mouse_pixel(mx, my)) return -1;
+  int fw, fh;
+  get_font_size(fw, fh);
+  int col = mx / std::max(1, fw), row = my / std::max(1, fh);
+  if (col >= list_x && col < list_x + list_w && row >= list_top &&
+      row < list_top + rows) {
+    int i = top + row - list_top;
+    return i < starts.size() ? i : -1;
+  }
+  const int W = WORLDMAP_SIZE, M = PIX_SIZE;
+  if (!PIX_ON || mx < PIX_OX || my < PIX_OY || mx >= PIX_OX + M || my >= PIX_OY + M) {
+    return -1;
+  }
+  Point t((mx - PIX_OX) * W / M, (my - PIX_OY) * W / M);
+  History &h = world->history;
+  int island = (world->get_altitude(t.x, t.y) > 0) ? world->get_island_id(t.x, t.y) : -1;
+  int best = -1, best_d = 9999;
+  for (int i = 0; i < starts.size(); i++) {
+    Hist_settlement &st = h.settlements[starts[i]];
+    int d = rl_dist(st.pos, t);
+    if (island >= 0 && st.island == island) d -= 1000;   // on this island: it wins
+    else if (d > 6) continue;
+    if (d < best_d) {
+      best_d = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
 bool start_picker(Worldmap* world)
 {
   History &h = world->history;
@@ -1383,7 +1420,29 @@ bool start_picker(Worldmap* world)
       }
       present_screen();
     }
-    long ch = input_scrolling(X, sel_row, PW, sel_text, c_black, c_ltgray);
+// Snakeskin: the mouse picks too - over the list, or over an island on the
+// map (its start, or the nearest one within a few leagues); a click chooses
+    long ch;
+    std::vector<int> starts;
+    for (int i = 0; i < cands.size(); i++) starts.push_back(cands[i].s);
+    mouse_events(true);
+    while (true) {
+      ch = input_scrolling(X, sel_row, PW, sel_text, c_black, c_ltgray);
+      if (ch != KEY_MOUSE_MOVE && ch != KEY_MOUSE_CLICK) break;
+      int hit = picker_hit(world, starts, top, rows, list_top, X, PW);
+      if (hit < 0) continue;              // over nothing
+      if (ch == KEY_MOUSE_CLICK) {
+        sel = hit;
+        ch = '\n';
+        break;
+      }
+      if (hit != sel) {
+        sel = hit;
+        break;
+      }
+    }
+    mouse_events(false);
+    if (ch == '\n' && cands[sel].s != s) continue;   // clicked another: show it first
     int n = cands.size();
     if (ch == KEY_ESC) {
       if (orig >= 0) world->set_start(orig);

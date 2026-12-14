@@ -16,6 +16,10 @@ extern int WindowWidth, WindowHeight;   // the back buffer, in pixels
 extern unsigned int *dcbits;    // the back buffer, 0x00RRGGBB, row by row
 extern unsigned int PAL[16];    // the 16 terminal colours as 0xRRGGBB
 extern int TERM_COLS, TERM_ROWS;
+// Snakeskin: the mouse (back-buffer pixels; -1 off screen).  Backends set
+// them, and lastchar to KEY_MOUSE_MOVE / KEY_MOUSE_CLICK, when mouse_on.
+extern int mouse_x, mouse_y;
+extern bool mouse_on;
 
 // The backend
 // Make the window (unless it's a hidden scripted run) and the font, and

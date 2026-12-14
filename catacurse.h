@@ -114,6 +114,12 @@ typedef struct {
 #define    KEY_HOME       0x106    /* home key */                   //<---------not used
 #define    KEY_BACKSPACE  0x107    /* Backspace */                  //<---------not used
 #define    KEY_END        0x23     /* Is this right? */
+// Snakeskin: the mouse, only while a screen asks for it (mouse_events(true)):
+// getch returns these, and mouse_pixel() says where it is on the back buffer
+#define    KEY_MOUSE_MOVE  0x1F0
+#define    KEY_MOUSE_CLICK 0x1F1
+void mouse_events(bool on);
+bool mouse_pixel(int &x, int &y);   // false if it's off the screen
 
 /* Curses external declarations. */
 

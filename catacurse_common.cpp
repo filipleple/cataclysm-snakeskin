@@ -21,6 +21,20 @@
 WINDOW *mainwin;
 int lastchar;           //the last character that was pressed, resets in getch
 int inputdelay;         //How long getch will wait for a character to be typed
+int mouse_x = -1, mouse_y = -1;   // Snakeskin: see catacurse_plat.h
+bool mouse_on = false;
+
+void mouse_events(bool on)
+{
+    mouse_on = on;
+}
+
+bool mouse_pixel(int &x, int &y)
+{
+    x = mouse_x;
+    y = mouse_y;
+    return x >= 0 && y >= 0 && x < WindowWidth && y < WindowHeight;
+}
 int fontwidth;          //the width of the font, background is always this size
 int fontheight;         //the height of the font, background is always this size
 int halfwidth;          //half of the font width, used for centering lines

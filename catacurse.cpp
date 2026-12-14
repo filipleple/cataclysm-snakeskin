@@ -158,6 +158,24 @@ LRESULT CALLBACK ProcessMessages(HWND__ *hWnd,unsigned int Msg,
                     break;
             };
             break;
+        case WM_MOUSEMOVE:          // Snakeskin: the mouse, when a screen wants it
+        case WM_LBUTTONDOWN: {
+            if (!mouse_on) return DefWindowProcW(hWnd, Msg, wParam, lParam);
+            RECT rc;
+            GetClientRect(hWnd, &rc);
+            int cw = rc.right - rc.left, ch = rc.bottom - rc.top;
+            int mx = (short)LOWORD(lParam), my = (short)HIWORD(lParam);
+            if (cw > 0 && ch > 0) {
+                double s = std::min((double)cw / WindowWidth, (double)ch / WindowHeight);
+                int dw = (int)(WindowWidth * s + 0.5), dh = (int)(WindowHeight * s + 0.5);
+                int dx = (cw - dw) / 2, dy = (ch - dh) / 2;
+                if (cw == WindowWidth && ch == WindowHeight) { s = 1; dx = dy = 0; }
+                mouse_x = (int)((mx - dx) / s);
+                mouse_y = (int)((my - dy) / s);
+                lastchar = (Msg == WM_LBUTTONDOWN) ? KEY_MOUSE_CLICK : KEY_MOUSE_MOVE;
+            }
+            return 0;
+        }
         case WM_KEYDOWN:                //Here we handle non-character input
             switch (wParam){
                 case VK_LEFT:

@@ -272,6 +272,24 @@ void plat_pump()
                     plat_present();
                 }
                 break;
+            case SDL_MOUSEMOTION:          // Snakeskin: the mouse, when a screen wants it
+            case SDL_MOUSEBUTTONDOWN: {
+                if (!mouse_on || !sdl_window) break;
+                if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button != SDL_BUTTON_LEFT) break;
+                int wx = ev.type == SDL_MOUSEMOTION ? ev.motion.x : ev.button.x;
+                int wy = ev.type == SDL_MOUSEMOTION ? ev.motion.y : ev.button.y;
+                int ww = 0, wh = 0, ow = 0, oh = 0;
+                SDL_GetWindowSize(sdl_window, &ww, &wh);
+                SDL_GetRendererOutputSize(sdl_renderer, &ow, &oh);
+                if (ww <= 0 || wh <= 0 || ow <= 0 || oh <= 0) break;
+                double px = (double)wx * ow / ww, py = (double)wy * oh / wh;   // HiDPI
+                double sc = std::min((double)ow / buf_w, (double)oh / buf_h);
+                int rw = (int)(buf_w * sc + 0.5), rh = (int)(buf_h * sc + 0.5);
+                int rx = (ow - rw) / 2, ry = (oh - rh) / 2;
+                mouse_x = (int)((px - rx) / sc);
+                mouse_y = (int)((py - ry) / sc);
+                lastchar = ev.type == SDL_MOUSEBUTTONDOWN ? KEY_MOUSE_CLICK : KEY_MOUSE_MOVE;
+            } break;
             case SDL_TEXTINPUT: {
                 unsigned char c = (unsigned char)ev.text.text[0];
                 if (c >= 32 && c < 127) lastchar = c;
