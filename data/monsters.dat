@@ -725,3 +725,62 @@ name: bandit rifleman
     pierce: 14
   done
 done
+
+##### Snakeskin: the caves (z -2) #####
+
+name: cave rat
+  name_plural: cave rats
+  genus: the deep
+  glyph: r ltgray black
+  chance: 0
+  hp: 2d4 + 6
+  speed: 130
+  accuracy: 8
+  dodge: 10
+  attack:
+    verb: bite / bites
+    speed: 100
+    pierce: 5
+  done
+done
+
+name: cave spider
+  name_plural: cave spiders
+  genus: the deep
+  glyph: s white black
+  chance: 0
+  hp: 3d6 + 30
+  speed: 120
+  accuracy: 12
+  dodge: 6
+  senses: sight smell hearing
+  attack:
+    verb: bite / bites
+    speed: 100
+    pierce: 14
+  done
+  attack:
+    verb: lunge at / lunges at
+    speed: 80
+    to_hit: +2
+    bash: 8
+  done
+done
+
+name: crawler
+  name_plural: crawlers
+  genus: zombies
+  glyph: Z white black
+  chance: 0
+  hp: 4d6 + 40
+  speed: 70
+  accuracy: 10
+  dodge: 1
+  senses: smell hearing
+  attack:
+    verb: claw at / claws at
+    speed: 100
+    cut: 9
+    bash: 6
+  done
+done

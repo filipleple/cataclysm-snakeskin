@@ -86,6 +86,7 @@ public:
   bool sleeper();    // goes to bed at night (not posted guards or the watch)
   bool night_turn(); // true if the night took this turn
   bool opens_doors(); // Snakeskin: people and bandits work a door handle
+  bool level_step_blocked(Tripoint to);   // Snakeskin: stairs, hatches
 
 };
 

@@ -456,6 +456,30 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       ss << " " << it->first << "=" << it->second;
     }
     script_note(ss.str());
+    std::map<std::string, int> who;
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      if ((*it)->pos.z == player->pos.z && !(*it)->is_player()) who[(*it)->get_name()]++;
+    }
+    std::stringstream ws;
+    ws << "census creatures z " << player->pos.z << ":";
+    for (std::map<std::string, int>::iterator it = who.begin(); it != who.end(); it++) {
+      ws << " " << it->first << "=" << it->second;
+    }
+    script_note(ws.str());
+  }
+// {who:name}: where every creature of that name is (x,y,z), and what's underfoot
+  if (cmd == "who" && player && map) {
+    std::stringstream ss;
+    ss << "who " << arg << ":";
+    for (std::list<Entity*>::iterator it = entities.instances.begin();
+         it != entities.instances.end(); it++) {
+      if ((*it)->get_name() != arg) continue;
+      Tile* t = map->get_tile((*it)->pos);
+      ss << " " << (*it)->pos.x << "," << (*it)->pos.y << "," << (*it)->pos.z << "(" <<
+            (t && t->terrain ? t->terrain->name : "unloaded") << ")";
+    }
+    script_note(ss.str());
   }
 // {cave:1}: onto the nearest cave mouth on the loaded map (z 0)
   if (cmd == "cave" && player && map) {

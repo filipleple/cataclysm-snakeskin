@@ -229,3 +229,33 @@ Name: bandits
     done
   done
 done
+
+# Snakeskin: what lives in the caves at z -2.  Not placed by biomes; each cave
+# submap gets its own when first made (Submap::cave_spawns, map.cpp).
+Name: the deep
+  display_name: cave creatures
+  Default:
+    size: small
+    hp: 2d4 + 10
+    speed: 110
+    accuracy: 9
+    dodge: 6
+    senses: smell hearing
+    AI:
+      awareness: 1
+      attention: 30
+      goals:
+        attack_enemies
+        attack_neutrals
+      done
+    done
+    idle_sound_chance: 20
+    idle_sound_volume: 4
+    idle_sounds: w:5 skittering / w:3 a scrape of claws
+    attack:
+      verb: bite / bites
+      speed: 100
+      pierce: 6
+    done
+  done
+done

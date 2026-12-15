@@ -524,6 +524,12 @@ void Monster::take_turn()
   if (action_points <= 0 || dead) {
     return;
   }
+// Snakeskin: on a level that isn't loaded (two or more from yours) there's
+// no ground to walk on - wait for it
+  if (!GAME.map->get_tile(pos)) {
+    pause();
+    return;
+  }
 // Snakeskin: a ship's crew keep to her deck (she carries them); they fight
 // from where they stand
   if (GAME.crew_ship.count(uid) && GAME.crew_ashore(uid)) {
@@ -614,6 +620,25 @@ void Monster::take_turn()
     return;
   }
   plan.update();
+// Snakeskin: what it's after is right above, past a shut hatch over the steps
+// it stands on: people try it, the rest batter at it
+  if (plan.target_entity && plan.target_entity->pos.z == pos.z + 1 &&
+      GAME.map->has_flag(TF_STAIRS_UP, pos)) {
+    Tripoint up(pos.x, pos.y, pos.z + 1);
+    if (level_step_blocked(up)) {
+      Tile* t = GAME.map->get_tile(up);
+      std::string hn = t && t->terrain ? t->terrain->name : "";
+      if (hn == "closed hatch" && opens_doors() &&
+          GAME.map->apply_signal("open", up, this)) {
+        pause();
+        return;
+      }
+      if (can_smash(GAME.map, up)) {
+        smash(GAME.map, up);
+        return;
+      }
+    }
+  }
   if (special_timer > 0) {
     special_timer--;
   } else {
@@ -666,6 +691,22 @@ void Monster::take_turn()
       pause();
     }
 
+  } else if (plan.next_step().z != pos.z && level_step_blocked(plan.next_step())) {
+// Snakeskin: the way up or down is shut (a hatch, or the path went stale)
+    Tripoint hatch = plan.next_step();
+    std::string hn = GAME.map->get_tile(hatch) && GAME.map->get_tile(hatch)->terrain ?
+                     GAME.map->get_tile(hatch)->terrain->name : "";
+    if (hn == "closed hatch" && opens_doors() &&
+        GAME.map->apply_signal("open", hatch, this)) {
+      pause();
+    } else if ((hn == "closed hatch" || hn == "barred hatch") &&
+               can_smash(GAME.map, hatch)) {
+      smash(GAME.map, hatch);       // something below, at the hatch
+    } else {
+      plan.clear();
+      pause();
+    }
+
   } else if (can_move_to(GAME.map, plan.next_step())) {
 
 // Snakeskin: a path can go stale when the map shifts under a fast boat; if
@@ -695,6 +736,21 @@ void Monster::take_turn()
 */
     pause();
   }
+}
+
+// Snakeskin: a step to another level needs the stairs, and no shut hatch over
+// them going up
+bool Monster::level_step_blocked(Tripoint to)
+{
+  if (to.z < pos.z) {
+    return !GAME.map->has_flag(TF_STAIRS_DOWN, pos);
+  }
+  if (!GAME.map->has_flag(TF_STAIRS_UP, pos)) {
+    return true;
+  }
+  Tile* t = GAME.map->get_tile(to);
+  std::string n = t && t->terrain ? t->terrain->name : "";
+  return n == "closed hatch" || n == "barred hatch";
 }
 
 bool Monster::opens_doors()

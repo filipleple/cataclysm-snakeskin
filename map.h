@@ -120,6 +120,7 @@ struct Submap
   void randomize_village(World_terrain* terrain[5]); // port_gen.cpp
   void randomize_river(World_terrain* terrain[5]);   // port_gen.cpp: a winding channel
   std::vector<Point> guard_posts;   // gate posts (not saved; spawned once)
+  std::vector<std::pair<Point, std::string> > cave_spawns;  // Snakeskin: z -2, the same
 
 /* spec_used is the Mapgen_spec used to generate this.  It's tracked strictly
  * for debugging purposes.

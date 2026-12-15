@@ -935,8 +935,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   one bare terrain and hp (`Submap::uniform`) saves as `Fill: hp name` - open air above and
   untouched earth below are one line each (sector folders ~45 MB -> ~10.5 MB with two more
   levels). Older builds can't read the new sector files.
-  Still to do: monsters per level and on stairs (phase 4; they spawn on z 0 only and don't
-  yet follow you down - caves are empty).
+  Creatures per level and on stairs: phase 4, below.
 - Digging, phase 2 (2026-12-15; constructions.dat category `digging`, workshop.cpp): `dig steps
   down` (needs `dig_soil`: a clear floor square beside you at z 0, digging 2, 240 min; house
   floors count, so a cellar under your own house works) and `cut steps down into the rock`
@@ -983,6 +982,24 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   you on the nearest cave mouth on the map, `{cave:far}` first goes to the nearest world tile
   with one. Removed pathfind.cpp's "A*'d over Z-level" debugmsg (fired whenever a path went
   down stairs).
+- Creatures underground, phase 4 (2026-12-15): genus `the deep` (monster_genera.dat; smell
+  and hearing, not placed by biomes): `cave rat` (packs of 2-4), `cave spider` (rare, hits
+  hard); `crawler` (zombies genus, slow, the dead that fell in). `generate_underground` picks
+  them per z -2 submap (`Submap::cave_spawns`, not saved; `Map::generate` spawns them when
+  the submap first loads, then clears the list): rats 1 in 3, spider 1 in 9, crawlers 1 in 7
+  (1 in 2, up to 3, under the mainland), none within 5 of a mouth's slope. Seed 1: an
+  island cave map ~17 rats, 4 spiders, 4 crawlers; under Windstead ~46/4/6.
+  Sight no longer crosses levels (`Map::line_of_sight` returns empty for z0 != z1: guards on
+  the street were shooting crawlers in a cellar through the ground); smell does, so the
+  dead track you up and down. Pathing already crossed stairs (A* goes_up/goes_down);
+  `get_movement_map` drops goes_up under a closed or barred hatch. `Monster::
+  level_step_blocked` re-checks each step between levels (a path made before the hatch
+  shut); a creature below a shut hatch whose target is right above opens a closed one
+  (people) or smashes it - a zombie brute breaks a closed hatch (hp 60) in under 160
+  turns, a barred one (250) holds. Monsters on a level that isn't loaded (2+ from yours,
+  NULL tiles) wait (`take_turn`; NULL tiles had move cost 100). Test `{who:name}` logs
+  every creature of that name with x,y,z and the terrain under it; `{census:1}` also
+  counts creatures on your level.
 
 ### 6.22b Seas your boat can take (2026-11-29)
 - `Game::sea_reachable(from, target, radius)` (sea.cpp): flood over world tiles that are water +

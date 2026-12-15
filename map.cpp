@@ -974,6 +974,45 @@ void Submap::generate_underground(int posz, int wx, int wy)
       tiles[mx + 2][my].set_terrain(up);
     }
   }
+// Who lives here (spawned when the map first loads this submap; not saved, so
+// once only).  Rats in packs, now and then a spider; the dead that fell in
+// crawl about, more of them under the mainland.  Nothing right by a mouth.
+  if (posz == -2) {
+    std::vector<Point> open;
+    bool mouth = cave_mouth_at(wx, wy, mx, my);
+    for (int x = 1; x < SUBMAP_SIZE - 1; x++) {
+      for (int y = 1; y < SUBMAP_SIZE - 1; y++) {
+        if (tiles[x][y].terrain != cave) continue;
+        if (mouth && abs(x - (mx + 2)) <= 5 && abs(y - my) <= 5) continue;
+        open.push_back(Point(x, y));
+      }
+    }
+    bool mainland = GAME.worldmap &&
+                    GAME.worldmap->get_island_id(wx, wy) == GAME.worldmap->get_mainland_id();
+    std::vector<std::string> who;
+    if (open.size() >= 15 && one_in(3)) {
+      for (int n = rng(2, 4); n > 0; n--) who.push_back("cave rat");
+    }
+    if (open.size() >= 30 && one_in(9)) {
+      who.push_back("cave spider");
+    }
+    if (open.size() >= 10 && one_in(mainland ? 2 : 7)) {
+      for (int n = rng(1, mainland ? 3 : 1); n > 0; n--) who.push_back("crawler");
+    }
+    for (int i = 0; i < who.size() && !open.empty(); i++) {
+// a pack keeps together: the rest of them near the first
+      int k = rng(0, open.size() - 1);
+      if (i > 0 && who[i] == who[i - 1]) {
+        Point first = cave_spawns.back().first;
+        for (int t = 0; t < 20; t++) {
+          int c = rng(0, open.size() - 1);
+          if (rl_dist(open[c], first) <= 3) { k = c; break; }
+        }
+      }
+      cave_spawns.push_back(std::make_pair(open[k], who[i]));
+      open.erase(open.begin() + k);
+    }
+  }
 }
 
 // Snakeskin: every tile the same bare terrain (open air above, untouched
@@ -2079,6 +2118,19 @@ void Map::generate(Worldmap *world, int wposx, int wposy, int wposz)
         if (z == 0) {
           spawn_monsters(world, posx + x, posy + y, x, y, z);
         }
+        Submap* sm = submaps[x][y][z_index];        // Snakeskin: the caves' own
+        if (sm && !sm->cave_spawns.empty()) {
+          for (int i = 0; i < sm->cave_spawns.size(); i++) {
+            Monster_type* mt = MONSTER_TYPES.lookup_name(sm->cave_spawns[i].second);
+            Tripoint p(x * SUBMAP_SIZE + sm->cave_spawns[i].first.x,
+                       y * SUBMAP_SIZE + sm->cave_spawns[i].first.y, z);
+            if (!mt || GAME.entities.entity_at(p)) continue;
+            Monster* mon = new Monster(mt);
+            mon->pos = p;
+            GAME.entities.add_entity(mon);
+          }
+          sm->cave_spawns.clear();
+        }
       }
     }
   }
@@ -2259,8 +2311,14 @@ Generic_map Map::get_movement_map(Entity_AI AI,
           cost = 500; // TODO: Estimate costs more intelligently
         }
         ret.set_cost(map_x, map_y, map_z, cost);
+// Snakeskin: a shut hatch over the steps keeps them below (and, having no
+// way down, above)
         if (has_flag(TF_STAIRS_UP, x, y, z)) {
-          ret.set_goes_up( Tripoint(map_x, map_y, map_z) );
+          Tile* ot = get_tile(x, y, z + 1);
+          std::string over = ot && ot->terrain ? ot->terrain->name : "";
+          if (over != "closed hatch" && over != "barred hatch") {
+            ret.set_goes_up( Tripoint(map_x, map_y, map_z) );
+          }
         }
         if (has_flag(TF_STAIRS_DOWN, x, y, z)) {
           ret.set_goes_down( Tripoint(map_x, map_y, map_z) );
@@ -3007,6 +3065,11 @@ std::vector<Tripoint> Map::line_of_sight(int x0, int y0, int x1, int y1)
 std::vector<Tripoint> Map::line_of_sight(int x0, int y0, int z0,
                                          int x1, int y1, int z1)
 {
+// Snakeskin: no seeing between levels - the line skipped the floor (or the
+// earth) between them, so guards shot at things in the cellar below
+  if (z0 != z1) {
+    return std::vector<Tripoint>();
+  }
   std::vector<Tripoint>  lines;    // Process many lines at once.
   std::vector<std::vector<Tripoint> > return_values;
   std::vector<int>    t_values; // T-values for Bresenham lines
