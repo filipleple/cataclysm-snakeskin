@@ -365,7 +365,7 @@ recipe: steel bar
   near: lit forge
   near: anvil | stone anvil
   component: scrap metal 4 | steel pipe 2 | metal pole 3
-  component: charcoal 2 | chunk of wood 3
+  component: charcoal 2 | coal 2 | chunk of wood 3
 done
 
 recipe: tongs
@@ -1163,4 +1163,17 @@ recipe: cooking pot
   near: anvil | stone anvil
   component: steel bar 1 | scrap metal 5
   component: charcoal 1 | chunk of wood 2
+done
+
+# Snakeskin: iron from the rock (caves at z -2)
+recipe: smelt iron ore
+  category: smithing
+  result: steel bar 1
+  time: 90
+  skill: mechanics 1
+  quality: hammering 2
+  near: lit forge
+  near: anvil | stone anvil
+  component: iron ore 3
+  component: charcoal 3 | coal 3
 done

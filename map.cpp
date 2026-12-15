@@ -784,9 +784,131 @@ void Submap::generate_open()
   }
 }
 
+// Snakeskin: caves.  Everything is worked out from absolute tile coordinates
+// and a seed from the world's name, so tunnels run on across submap edges and
+// every level agrees where a cave mouth is.
+namespace {
+
+unsigned int cave_seed()
+{
+  static std::string last;
+  static unsigned int seed = 0;
+  std::string nm = GAME.worldmap ? GAME.worldmap->get_name() : "";
+  if (nm != last || seed == 0) {
+    seed = 2166136261u;
+    for (size_t i = 0; i < nm.size(); i++) {
+      seed = (seed ^ (unsigned char)nm[i]) * 16777619u;
+    }
+    last = nm;
+  }
+  return seed;
+}
+
+unsigned int cave_hash(int x, int y, int k)
+{
+  unsigned int h = cave_seed() ^ (unsigned int)(k * 0x9E3779B9u);
+  h ^= (unsigned int)x * 0x85EBCA6Bu;
+  h = (h << 13) | (h >> 19);
+  h ^= (unsigned int)y * 0xC2B2AE35u;
+  h ^= h >> 16;
+  h *= 0x7FEB352Du;
+  h ^= h >> 15;
+  h *= 0x846CA68Bu;
+  h ^= h >> 16;
+  return h;
+}
+
+float cave_lattice(int x, int y, int k)
+{
+  return (cave_hash(x, y, k) & 0xFFFF) / 65535.0f;
+}
+
+// Smooth value noise, 0..1
+float cave_noise(float x, float y, int k)
+{
+  int x0 = (int)floor(x), y0 = (int)floor(y);
+  float fx = x - x0, fy = y - y0;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  float a = cave_lattice(x0, y0, k),     b = cave_lattice(x0 + 1, y0, k);
+  float c = cave_lattice(x0, y0 + 1, k), d = cave_lattice(x0 + 1, y0 + 1, k);
+  return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+}
+
+// How cave-riddled the rock is under a world tile: 0 none (water, beach),
+// 2 rocky ground, 1 elsewhere
+int cave_richness(int wx, int wy)
+{
+  if (!GAME.worldmap) return 0;
+  Worldmap_tile* t = GAME.worldmap->get_tile(wx, wy);
+  if (!t || !t->terrain || t->terrain->has_flag(WTF_WATER)) return 0;
+  std::string n = t->terrain->get_data_name();
+  if (n == "beach" || n == "beach_shipwreck" || n == "swamp" || n == "salt marsh" ||
+      n == "mangrove" || n == "port") return 0;
+  if (n == "rocky") return 2;
+  return 1;
+}
+
+bool cave_open(int ax, int ay, int rich)
+{
+  if (rich <= 0) return false;
+  float n1 = cave_noise(ax / 11.0f, ay / 11.0f, 1) * 0.65f +
+             cave_noise(ax / 5.0f, ay / 5.0f, 2) * 0.35f;
+  float tunnel = rich >= 2 ? 0.05f : 0.032f;
+  if (fabs(n1 - 0.5f) < tunnel) return true;              // winding tunnels
+  float n2 = cave_noise(ax / 9.0f, ay / 9.0f, 3);
+  return n2 > (rich >= 2 ? 0.76f : 0.82f);                  // chambers
+}
+
+} // namespace
+
+// Snakeskin: a cave mouth on this world tile?  Some rocky tiles have one;
+// local position (mx, my) leaves room for the passage and the chamber below.
+bool cave_mouth_at(int wx, int wy, int &mx, int &my)
+{
+  if (!GAME.worldmap) return false;
+  Worldmap_tile* t = GAME.worldmap->get_tile(wx, wy);
+  if (!t || !t->terrain) return false;
+  std::string n = t->terrain->get_data_name();
+// rocky ground (the mainland's hills) often; the islands' high, dry ground
+// now and then, so most islands of any size have one
+  int odds = n == "rocky" ? 4 :
+             (n == "pine woods" || n == "moor" || n == "scrubland" ||
+              n == "desert") ? 14 : 0;
+  if (odds == 0) return false;
+  unsigned int h = cave_hash(wx, wy, 9);
+  if (h % odds != 0) return false;
+  mx = 5 + (h >> 4) % 12;
+  my = 5 + (h >> 12) % 14;
+  return true;
+}
+
+void Submap::place_cave_mouth(int wx, int wy)
+{
+  int mx, my;
+  if (!cave_mouth_at(wx, wy, mx, my)) return;
+  Terrain* mouth = TERRAIN.lookup_name("cave mouth");
+  Terrain* dirt  = TERRAIN.lookup_name("dirt");
+  if (!mouth || !dirt) return;
+  if (tiles[mx][my].has_flag(TF_WATER)) return;
+  tiles[mx][my].remove_furniture();
+  tiles[mx][my].set_terrain(mouth);
+  for (int dx = -1; dx <= 1; dx++) {      // something you can stand beside it on
+    for (int dy = -1; dy <= 1; dy++) {
+      Tile &n = tiles[mx + dx][my + dy];
+      if ((dx || dy) && n.terrain && !n.has_flag(TF_WATER) &&
+          (n.move_cost() == 0 || n.furniture.is_real())) {
+        n.remove_furniture();
+        n.set_terrain(dirt);
+      }
+    }
+  }
+}
+
 // Snakeskin: below ground everything starts solid - packed earth at z -1,
-// rock below that.  You dig the rooms yourself.
-void Submap::generate_underground(int posz)
+// rock below that.  You dig the rooms yourself; at z -2 there are caves
+// (`cave_open`) and veins of ore in the rock.
+void Submap::generate_underground(int posz, int wx, int wy)
 {
   Terrain* fill = TERRAIN.lookup_name(posz >= -1 ? "packed earth" : "solid rock");
   if (!fill) {
@@ -800,6 +922,58 @@ void Submap::generate_underground(int posz)
     }
   }
   level = posz;
+  if (wx < 0 || wy < 0) {
+    return;
+  }
+  Terrain* cave  = TERRAIN.lookup_name("cave floor");
+  Terrain* rubble = TERRAIN.lookup_name("rubble");
+  Terrain* iron  = TERRAIN.lookup_name("iron vein");
+  Terrain* coal  = TERRAIN.lookup_name("coal seam");
+  Terrain* gem   = TERRAIN.lookup_name("gem pocket");
+  Terrain* up    = TERRAIN.lookup_name("rocky slope up");
+  Terrain* down  = TERRAIN.lookup_name("rocky slope down");
+  if (!cave || !rubble || !iron || !coal || !gem || !up || !down) {
+    debugmsg("Missing cave terrain");
+    return;
+  }
+  if (posz == -2) {
+    int rich = cave_richness(wx, wy);
+    for (int x = 0; x < SUBMAP_SIZE; x++) {
+      for (int y = 0; y < SUBMAP_SIZE; y++) {
+        int ax = wx * SUBMAP_SIZE + x, ay = wy * SUBMAP_SIZE + y;
+        if (cave_open(ax, ay, rich)) {
+          tiles[x][y].set_terrain(cave_hash(ax, ay, 6) % 31 == 0 ? rubble : cave);
+// ore runs in thin streaks (contours of one noise) inside scattered patches
+// (another) - about 1% of the rock each
+        } else if (fabs(cave_noise(ax / 7.0f, ay / 7.0f, 4) - 0.5f) < 0.025f &&
+                   cave_noise(ax / 23.0f, ay / 23.0f, 8) > 0.62f) {
+          tiles[x][y].set_terrain(iron);
+        } else if (fabs(cave_noise(ax / 9.0f, ay / 5.0f, 5) - 0.5f) < 0.025f &&
+                   cave_noise(ax / 23.0f, ay / 23.0f, 10) > 0.62f) {
+          tiles[x][y].set_terrain(coal);
+        } else if (cave_hash(ax, ay, 7) % 9000 == 0) {
+          tiles[x][y].set_terrain(gem);
+        }
+      }
+    }
+  }
+// The way down from a cave mouth: a short passage at -1, a chamber at -2
+  int mx, my;
+  if (cave_mouth_at(wx, wy, mx, my)) {
+    if (posz == -1) {
+      tiles[mx][my].set_terrain(up);
+      tiles[mx + 1][my].set_terrain(cave);
+      tiles[mx + 2][my].set_terrain(down);
+    } else if (posz == -2) {
+      for (int dx = -3; dx <= 3; dx++) {
+        for (int dy = -3; dy <= 3; dy++) {
+          if (dx * dx + dy * dy > 10) continue;
+          tiles[mx + 2 + dx][my + dy].set_terrain(cave);
+        }
+      }
+      tiles[mx + 2][my].set_terrain(up);
+    }
+  }
 }
 
 // Snakeskin: every tile the same bare terrain (open air above, untouched
@@ -947,6 +1121,9 @@ void Submap::generate(World_terrain* terrain[5], int posz)
 // Harbors and villages are walled where they face the wild
     if (tn == "port" || tn == "village") {
       wall_settlement(terrain);
+    }
+    if (SUBMAP_GEN_MAP) {
+      place_cave_mouth(SUBMAP_GEN_POS.x, SUBMAP_GEN_POS.y);   // Snakeskin
     }
   }
 // Snakeskin: harbor piers run on out into the sea next door
@@ -1799,7 +1976,7 @@ Submap* Submap_pool::generate_submap(Tripoint p)
 {
   Submap* sub = new Submap;
   if (p.z < 0) {                  // Snakeskin: underground
-    sub->generate_underground(p.z);
+    sub->generate_underground(p.z, p.x, p.y);
     point_map[p] = sub;
     instances.push_back(sub);
     return sub;

@@ -1810,3 +1810,51 @@ name: barred hatch
   done
   debris: 1-3 wood plank
 done
+
+# Snakeskin: caves at z -2 (map.cpp cave_open) and the way down to them
+name: cave floor
+  glyph: . dkgray black
+  movecost: 100
+  flags: floor indoors
+done
+
+name: cave mouth
+  glyph: > dkgray black
+  movecost: 100
+  flags: stairs_down floor
+done
+
+name: rocky slope up
+  display_name: rocky slope
+  glyph: < dkgray black
+  movecost: 150
+  flags: stairs_up indoors
+done
+
+name: rocky slope down
+  display_name: rocky slope
+  glyph: > dkgray black
+  movecost: 150
+  flags: stairs_down indoors
+done
+
+name: iron vein
+  display_name: rust-streaked rock
+  glyph: # red black
+  movecost: 0
+  flags: opaque
+done
+
+name: coal seam
+  display_name: seam of coal
+  glyph: # dkgray black
+  movecost: 0
+  flags: opaque
+done
+
+name: gem pocket
+  display_name: glittering rock
+  glyph: # ltcyan black
+  movecost: 0
+  flags: opaque
+done

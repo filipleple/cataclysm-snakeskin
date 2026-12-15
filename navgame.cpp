@@ -51,6 +51,13 @@ void Game::draw_pixel_minimap()
   int W = mm_w * fw, H = mm_h * fh;
   tiles_sync();
   Pix P(X0, Y0, X0 + W, Y0 + H);
+// Snakeskin: off the ground (a cellar, a cave, upstairs) the minimap is a
+// close map of that level - what you've seen of it, 4 pixels a tile
+  if (!aboard && player->pos.z != 0) {
+    draw_level_minimap(P, X0, Y0, W, H);
+    tiles_sync();
+    return;
+  }
   const int ppt = 4;
   float wx, wy;
   world_pos(*this, wx, wy);
@@ -122,6 +129,54 @@ void Game::draw_pixel_minimap()
 #undef MX
 #undef MY
   tiles_sync();
+}
+
+// Snakeskin: the level you're on, close up.  Remembered tiles only.
+static unsigned int level_pixel(Tile* t)
+{
+  if (!t || !t->terrain) return 0x000000;
+  const std::string &n = t->terrain->name;
+  if (n == "iron vein")  return 0xA4483A;
+  if (n == "coal seam")  return 0x26262C;
+  if (n == "gem pocket") return 0x9FE6F0;
+  if (t->terrain->has_flag(TF_STAIRS_UP))   return 0xF2D45C;
+  if (t->terrain->has_flag(TF_STAIRS_DOWN)) return 0xC88A2E;
+  if (t->terrain->has_flag(TF_WATER))       return 0x2E62A8;
+  if (t->terrain->has_flag(TF_OPEN_SPACE))  return 0x0C121C;
+  if (n == "packed earth") return 0x3C2B1E;
+  if (n == "solid rock")   return 0x3A3B42;
+  if (t->move_cost() == 0) {
+    return n.find("wood") != std::string::npos ? 0x6E5234 : 0x5A5A60;   // walls
+  }
+  if (t->furniture.is_real()) return 0x8C7A58;
+  if (n == "earth floor") return 0x7C5E40;
+  if (n == "cave floor" || n == "rock floor" || n == "rubble") return 0x77777E;
+  return 0x9A8A6A;                               // other floors
+}
+
+void Game::draw_level_minimap(Pix &P, int X0, int Y0, int W, int H)
+{
+  const int ppt = 4;
+  P.rect(X0, Y0, W, H, 0x000000);
+  float mx = X0 + W / 2.0f, my = Y0 + H / 2.0f;
+  int hx = W / (2 * ppt) + 1, hy = H / (2 * ppt) + 1;
+  int z = player->pos.z;
+  for (int dx = -hx; dx <= hx; dx++) {
+    for (int dy = -hy; dy <= hy; dy++) {
+      Tripoint loc(player->pos.x + dx, player->pos.y + dy, z);
+      if (memory_at(to_absolute(loc)) == 0) continue;
+      int sx = (int)floor(mx + (dx - 0.5f) * ppt), sy = (int)floor(my + (dy - 0.5f) * ppt);
+      P.rect(sx, sy, ppt, ppt, level_pixel(map->get_tile(loc)));
+    }
+  }
+  P.disc(mx, my, 3.5f, 0x000000);
+  P.disc(mx, my, 2.2f, 0xFFFFFF);
+  P.text(X0 + 3, Y0 + 2, "N", 0xC8D2E0);
+  std::string lbl = z < 0 ? "Below ground " + std::to_string(-z) :
+                            "Floor " + std::to_string(z + 1);
+  int fw, fh;
+  get_font_size(fw, fh);
+  P.text(X0 + 3, Y0 + H - fh - 2, lbl, 0xC8D2E0);
 }
 
 // Chart a whole island, and `margin` leagues of water round it

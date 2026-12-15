@@ -12,6 +12,7 @@
 #include "item_type.h"
 #include "skill.h"
 
+bool cave_mouth_at(int wx, int wy, int &mx, int &my);   // map.cpp
 bool SCRIPT_QUICK_WORK = false;   // {quickwork:1}
 
 /* Scripted test runs (main.cpp: --keys, --script, --load, --new, --seed).
@@ -438,6 +439,59 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
 // can't break off a long job under test); {quickwork:0} back to normal
   if (cmd == "quickwork") {
     SCRIPT_QUICK_WORK = atoi(arg.c_str()) != 0;
+  }
+// {census:1}: how many of each terrain on your level of the loaded map
+  if (cmd == "census" && player && map) {
+    std::map<std::string, int> count;
+    int edge = SUBMAP_SIZE * MAP_SIZE;
+    for (int x = 0; x < edge; x++) {
+      for (int y = 0; y < edge; y++) {
+        Tile* t = map->get_tile(x, y, player->pos.z);
+        count[t && t->terrain ? t->terrain->name : "(none)"]++;
+      }
+    }
+    std::stringstream ss;
+    ss << "census z " << player->pos.z << ":";
+    for (std::map<std::string, int>::iterator it = count.begin(); it != count.end(); it++) {
+      ss << " " << it->first << "=" << it->second;
+    }
+    script_note(ss.str());
+  }
+// {cave:1}: onto the nearest cave mouth on the loaded map (z 0)
+  if (cmd == "cave" && player && map) {
+// {cave:far}: first go to the world tile with the nearest cave mouth
+    if (arg == "far" && worldmap) {
+      Point me = player_world_tile(), got(-1, -1);
+      int bd = 999999, mx, my;
+      for (int x = 0; x < WORLDMAP_SIZE; x++) {
+        for (int y = 0; y < WORLDMAP_SIZE; y++) {
+          int d = rl_dist(me, Point(x, y));
+          if (d < bd && cave_mouth_at(x, y, mx, my)) { bd = d; got = Point(x, y); }
+        }
+      }
+      if (got.x >= 0) {
+        debug_teleport_quiet(got);
+        script_note("cave: world tile " + std::to_string(got.x) + "," +
+                    std::to_string(got.y) + ", " + std::to_string(bd) + " lg away");
+      }
+    }
+    int best = 999999, edge = SUBMAP_SIZE * MAP_SIZE, n = 0;
+    Tripoint to(-1, -1, 0);
+    for (int x = 0; x < edge; x++) {
+      for (int y = 0; y < edge; y++) {
+        if (map->get_name(x, y, 0) != "cave mouth") continue;
+        n++;
+        int d = rl_dist(player->pos, Tripoint(x, y, 0));
+        if (d < best) { best = d; to = Tripoint(x, y, 0); }
+      }
+    }
+    if (to.x >= 0) {
+      aboard = at_helm = false;
+      player->pos = to;
+    }
+    script_note("cave: " + std::to_string(n) + " mouths on the map, nearest " +
+                std::to_string(best) + " tiles");
+    draw_all();
   }
 // {pack:item=n}: into your pack instead (what doesn't fit goes at your feet)
   if (cmd == "pack" && player) {

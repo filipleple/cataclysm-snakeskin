@@ -17,6 +17,7 @@ namespace {
 struct Fuel { const char* item; int turns; const char* label; };
 const Fuel FUELS[] = {
   { "log",           1800, "a log (three hours)" },
+  { "coal",          1200, "coal (two hours)" },
   { "charcoal",       900, "charcoal (an hour and a half)" },
   { "wood plank",     600, "a plank (an hour)" },
   { "chunk of wood",  400, "a chunk of wood (forty minutes)" },

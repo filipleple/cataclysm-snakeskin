@@ -614,3 +614,31 @@ construction: hatch over the steps
   needs: steps_down
   terrain: closed hatch
 done
+
+# Mining (the veins are in the rock at z -2)
+construction: mine iron ore
+  category: digging
+  time: 120
+  quality: mining 2
+  needs: iron vein
+  terrain: rock floor
+  yields: iron ore 4 | rock 2
+done
+
+construction: dig out coal
+  category: digging
+  time: 90
+  quality: mining 2
+  needs: coal seam
+  terrain: rock floor
+  yields: coal 6
+done
+
+construction: prise out the gems
+  category: digging
+  time: 60
+  quality: mining 2
+  needs: gem pocket
+  terrain: rock floor
+  yields: diamond 1 | rock 3
+done

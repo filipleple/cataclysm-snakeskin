@@ -138,7 +138,8 @@ struct Submap
 
   void generate_empty();
   void generate_open();
-  void generate_underground(int posz);   // Snakeskin: solid earth / rock
+  void generate_underground(int posz, int wx = -1, int wy = -1); // Snakeskin
+  void place_cave_mouth(int wx, int wy);   // z 0: the way down, if any
   bool uniform();                        // one plain terrain everywhere
 
   void generate(Worldmap* map, int posx, int posy, int posz = 0);

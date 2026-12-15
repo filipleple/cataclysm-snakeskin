@@ -2322,7 +2322,12 @@ void Game::update_hud()
 // Update location description
   Submap* sm = map->get_center_submap();
 // TODO: This prints the DATA name of the World_ter; we want the DISPLAY name
-  if (sm) {
+  if (player->pos.z < 0) {       // Snakeskin: the submap below has no place name
+    std::string under = map->get_name(player->pos);
+    i_hud.set_data("text_location",
+                   under == "cave floor" || under == "rocky slope" || under == "rubble" ?
+                   "A cave" : "Underground");
+  } else if (sm) {
     int port = port_here();
     if (port != -1) {
       i_hud.set_data("text_location", worldmap->history.settlements[port].name +

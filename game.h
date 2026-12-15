@@ -297,6 +297,7 @@ extern int TILE_ZOOM;      // drawn tile size in pixels
 bool tiles_init();
 bool tiles_ready();
 
+struct Pix;   // navdraw.h
 class Game
 {
 public:
@@ -703,6 +704,7 @@ public:
   bool mm_on;                        // the minimap is drawn in pixels
   int mm_x, mm_y, mm_w, mm_h;        // its place in the HUD, in characters
   void draw_pixel_minimap();
+  void draw_level_minimap(Pix &P, int X0, int Y0, int W, int H);  // z != 0
   int  lose_cargo(int crates);     // random crates overboard; returns count
   bool float_crate(const Contract &c);        // a lost crate bobs up by the hull
   void recover_crate(const Adrift_crate &a);  // ...and is hauled back aboard

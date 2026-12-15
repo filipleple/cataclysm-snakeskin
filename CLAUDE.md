@@ -935,8 +935,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   one bare terrain and hp (`Submap::uniform`) saves as `Fill: hp name` - open air above and
   untouched earth below are one line each (sector folders ~45 MB -> ~10.5 MB with two more
   levels). Older builds can't read the new sector files.
-  Still to do: caves and ore (phase 3), monsters per level and on stairs (4; they spawn on
-  z 0 only and don't yet follow you down).
+  Still to do: monsters per level and on stairs (phase 4; they spawn on z 0 only and don't
+  yet follow you down - caves are empty).
 - Digging, phase 2 (2026-12-15; constructions.dat category `digging`, workshop.cpp): `dig steps
   down` (needs `dig_soil`: a clear floor square beside you at z 0, digging 2, 240 min; house
   floors count, so a cellar under your own house works) and `cut steps down into the rock`
@@ -960,6 +960,29 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   remembers its category per run: the first `*{left}` reaches `digging`, later `*` opens there. Test: `{digdown:r}` makes steps down where you stand
   (beside them if you're on steps up), hollows radius r at the foot and takes you down;
   log.txt's player line now has z.
+- Caves and ore, phase 3 (2026-12-15; map.cpp anonymous namespace `cave_*`): z -2 is carved
+  from world coordinates (bilinear value noise seeded by an FNV hash of the world name), so
+  every submap joins its neighbours: tunnels where a two-octave noise is near 0.5 (`cave_open`,
+  wider on world terrain "rocky", none under water/beach/swamp/marsh/mangrove/harbors), chambers
+  where another is high; `cave floor` (1 in 31 `rubble`). In the rock: `iron vein` and `coal
+  seam` as thin streaks (a contour of one noise) inside patches (another), ~1-2% each, `gem
+  pocket` 1 in 9000. Mouths (`cave_mouth_at(wx, wy)`): 1 in 4 "rocky" world tiles, 1 in 14 pine
+  woods/moor/scrubland/desert (most islands of size have one); `place_cave_mouth` puts a `cave
+  mouth` (stairs down) on the surface, z -1 has a short passage (`rocky slope up`, floor, `rocky
+  slope down`), z -2 a small chamber round the slope up. Mining jobs (digging category,
+  mining 2): `mine iron ore` (120 min, 4 iron ore + 2 rock), `dig out coal` (90, 6 coal),
+  `prise out the gems` (60, diamond + 3 rock); each leaves rock floor. Items `iron ore`, `coal`
+  (fuel 2 h in FUELS; also an alternative in the steel bar recipe). Recipe `smelt iron ore`
+  (smithing): 3 ore + 3 charcoal/coal beside a lit forge and an anvil, hammering 2, mechanics 1
+  -> steel bar. HUD location underground: "A cave" / "Underground".
+- Level minimap (navgame.cpp `draw_level_minimap`): off z 0 and not aboard, the minimap is a
+  close map of your level at 4 px a tile, remembered tiles only (`level_pixel`: earth/rock dark,
+  floors light, water blue, stairs yellow/amber, veins red/black/cyan, walls grey/brown, open
+  air dark), you as a white dot, labelled "Below ground n" / "Floor n".
+- Test commands: `{census:1}` counts terrains on your level of the loaded map; `{cave:1}` puts
+  you on the nearest cave mouth on the map, `{cave:far}` first goes to the nearest world tile
+  with one. Removed pathfind.cpp's "A*'d over Z-level" debugmsg (fired whenever a path went
+  down stairs).
 
 ### 6.22b Seas your boat can take (2026-11-29)
 - `Game::sea_reachable(from, target, radius)` (sea.cpp): flood over world tiles that are water +

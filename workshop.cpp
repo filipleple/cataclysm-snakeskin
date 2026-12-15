@@ -642,6 +642,15 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+  if (job.needs == "iron vein" || job.needs == "coal seam" ||   // Snakeskin
+      job.needs == "gem pocket") {
+    if (ter != job.needs) {
+      why = std::string("That needs ") + (job.needs == "iron vein" ? "a vein of iron" :
+            job.needs == "coal seam" ? "a seam of coal" : "glittering rock") + ".";
+      return false;
+    }
+    return true;
+  }
   if (job.needs == "hole" || job.needs == "rubble") {
     if (ter != job.needs) {
       why = "That needs " + std::string(job.needs == "hole" ? "a pit" : "rubble") +
@@ -762,6 +771,9 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "rock" ? "on solid rock, below ground" :
                          j.needs == "dig_rock" ? "on a floor below ground" :
                          j.needs == "steps_down" ? "on dug steps" :
+                         j.needs == "iron vein" ? "on a vein of iron" :
+                         j.needs == "coal seam" ? "on a seam of coal" :
+                         j.needs == "gem pocket" ? "on glittering rock" :
                                                        "on open ground";
         std::string res = j.needs == "raft" ? "a raft of your own" :
                           !j.terrain.empty() ? j.terrain :

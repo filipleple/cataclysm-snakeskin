@@ -6343,3 +6343,30 @@ weapon
   volume: 10
   flags: flammable
 done
+
+weapon
+  name: iron ore
+  plural: lumps of iron ore
+  description:
+    A heavy, rust-red lump of ore broken out of the rock.  Smelted at a hot
+    forge it gives up its iron.
+  done
+  glyph: * red black
+  weight: 30
+  volume: 8
+  bash: 4
+  to_hit: -2
+  flags: plural
+done
+
+weapon
+  name: coal
+  plural: lumps of coal
+  description:
+    Black, glassy coal from a seam deep in the rock.  It burns long and hot.
+  done
+  glyph: * dkgray black
+  weight: 6
+  volume: 6
+  flags: flammable plural
+done
