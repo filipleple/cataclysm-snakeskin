@@ -4,6 +4,10 @@
 #define SUBMAP_SIZE 25
 #define MAP_SIZE 13
 #define VERTICAL_MAP_SIZE 3
+// Snakeskin: the world goes two levels down (z -1 soil, z -2 rock) and up to
+// two floors above the ground
+#define UNDERGROUND_MIN -2
+#define SUBMAP_Z_TOP 8      // highest level the pool saves
 
 #include "window.h"
 #include "terrain.h"
@@ -134,6 +138,8 @@ struct Submap
 
   void generate_empty();
   void generate_open();
+  void generate_underground(int posz);   // Snakeskin: solid earth / rock
+  bool uniform();                        // one plain terrain everywhere
 
   void generate(Worldmap* map, int posx, int posy, int posz = 0);
   void generate(World_terrain* terrain[5], int posz = 0);

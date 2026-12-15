@@ -49,7 +49,7 @@ void Game::script_report()
   out << "world " << worldmap->get_name() << "  " << time.get_text(true) <<
          "  turn " << time.get_turn() << "\n";
   out << "player " << player->name << " at " << player->pos.x << "," <<
-         player->pos.y << " (local), world tile " << wt.x << "," << wt.y << "\n";
+         player->pos.y << "," << player->pos.z << " (local), world tile " << wt.x << "," << wt.y << "\n";
   out << "hp";
   for (int i = 1; i < HP_PART_MAX; i++) {
     out << " " << HP_part_name(HP_part(i)) << "=" << player->current_hp[i];
@@ -317,6 +317,43 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       h.settlements[s].population = n;
       world_changed(std::vector<int>(1, s));
       break;
+    }
+  }
+// {digdown:r}: (phase 1 of z-levels, till digging is a real job) steps dug
+// down where you stand and a room of radius r hollowed out round the foot
+// of them, then you go down.  `{digdown:r}` again from there goes deeper.
+  if (cmd == "digdown" && player && map) {
+    int r = atoi(arg.c_str());
+// on the steps you came down by: dig the next ones a step east of them
+    if (map->has_flag(TF_STAIRS_UP, player->pos) &&
+        map->move_cost(player->pos.x + 1, player->pos.y, player->pos.z) > 0) {
+      player->pos.x++;
+    }
+    Tripoint here = player->pos;
+    if (here.z - 1 < UNDERGROUND_MIN) {
+      script_note("digdown: already at the bottom (z " + std::to_string(here.z) + ")");
+    } else {
+      Terrain* down = TERRAIN.lookup_name("dug steps down");
+      Terrain* up   = TERRAIN.lookup_name("dug steps up");
+      Terrain* floor = TERRAIN.lookup_name(here.z - 1 >= -1 ? "earth floor" : "rock floor");
+      Tile* top = map->get_tile(here);
+      if (down && up && floor && top) {
+        top->set_terrain(down);
+        for (int dx = -r; dx <= r; dx++) {
+          for (int dy = -r; dy <= r; dy++) {
+            Tile* t = map->get_tile(here.x + dx, here.y + dy, here.z - 1);
+            if (t) t->set_terrain(floor);
+          }
+        }
+        Tile* foot = map->get_tile(here.x, here.y, here.z - 1);
+        if (foot) foot->set_terrain(up);
+        player_move_vertical(-1);
+        script_note("digdown: now at z " + std::to_string(player->pos.z) +
+                   ", standing on " + map->get_name(player->pos) +
+                   ", light " + std::to_string(get_light_level()) +
+                   ", sight " + std::to_string(player->sight_range(get_light_level())));
+        draw_all();
+      }
     }
   }
 // {goto:x,y}: step ashore onto that local tile ({goto:grave}: beside the

@@ -3518,11 +3518,24 @@ bool Game::turn_timer(int turns)
   return (time.get_turn() % turns == 0);
 }
 
+// Snakeskin: daylight, or none at all below the ground (you feel your way
+// one step at a time without a lamp or a fire)
+int Game::ambient_light()
+{
+  if (player && player->pos.z < 0) {
+    return 1;
+  }
+  return time.get_light_level();
+}
+
 int Game::get_light_level()
 {
-  int ret = time.get_light_level();
+  int ret = ambient_light();
   if (temp_light_level > ret) {
     ret = temp_light_level;
+  }
+  if (player && player->pos.z < 0) {
+    return ret;                 // no weather down here
   }
   if (fog_left > 0 && aboard && ret > 4) {
     ret = 4;                    // Snakeskin: fog at sea
@@ -3792,12 +3805,20 @@ void Game::hear_gunfire(Tripoint p)
   }
 }
 
+// Snakeskin: one memory block per submap and level; z 0 keeps the old key
+// (so older saves still load), other levels add z * 1e9
+long long memory_key(Tripoint a)
+{
+  return (long long)(a.x / SUBMAP_SIZE) * 100000 + a.y / SUBMAP_SIZE +
+         (long long)a.z * 1000000000LL;
+}
+
 int Game::memory_at(Tripoint a)
 {
-  if (a.z != 0 || a.x < 0 || a.y < 0) {
+  if (a.z < UNDERGROUND_MIN || a.z > SUBMAP_Z_TOP || a.x < 0 || a.y < 0) {
     return 0;
   }
-  long long key = (long long)(a.x / SUBMAP_SIZE) * 100000 + a.y / SUBMAP_SIZE;
+  long long key = memory_key(a);
   std::map<long long, std::vector<char> >::iterator it = tile_memory.find(key);
   if (it == tile_memory.end()) {
     return false;
@@ -3807,10 +3828,10 @@ int Game::memory_at(Tripoint a)
 
 void Game::remember(Tripoint a, bool furniture)
 {
-  if (a.z != 0 || a.x < 0 || a.y < 0) {
+  if (a.z < UNDERGROUND_MIN || a.z > SUBMAP_Z_TOP || a.x < 0 || a.y < 0) {
     return;
   }
-  long long key = (long long)(a.x / SUBMAP_SIZE) * 100000 + a.y / SUBMAP_SIZE;
+  long long key = memory_key(a);
   std::vector<char> &v = tile_memory[key];
   if (v.empty()) {
     v.assign(SUBMAP_SIZE * SUBMAP_SIZE, 0);

@@ -785,6 +785,44 @@ void Submap::generate_open()
   }
 }
 
+// Snakeskin: below ground everything starts solid - packed earth at z -1,
+// rock below that.  You dig the rooms yourself.
+void Submap::generate_underground(int posz)
+{
+  Terrain* fill = TERRAIN.lookup_name(posz >= -1 ? "packed earth" : "solid rock");
+  if (!fill) {
+    debugmsg("Couldn't find underground terrain (z %d)", posz);
+    generate_empty();
+    return;
+  }
+  for (int x = 0; x < SUBMAP_SIZE; x++) {
+    for (int y = 0; y < SUBMAP_SIZE; y++) {
+      tiles[x][y].set_terrain(fill);
+    }
+  }
+  level = posz;
+}
+
+// Snakeskin: every tile the same bare terrain (open air above, untouched
+// earth below) - saved as one line instead of 625 tiles
+bool Submap::uniform()
+{
+  Tile &first = tiles[0][0];
+  if (!first.terrain) {
+    return false;
+  }
+  for (int x = 0; x < SUBMAP_SIZE; x++) {
+    for (int y = 0; y < SUBMAP_SIZE; y++) {
+      Tile &t = tiles[x][y];
+      if (t.terrain != first.terrain || t.hp != first.hp ||
+          t.field.is_valid() || t.furniture.is_real() || !t.items.empty()) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 // Snakeskin: the world tile being generated, for layouts that must agree
 // across neighbouring submaps (harbor piers, port_gen.cpp)
 Worldmap* SUBMAP_GEN_MAP = NULL;
@@ -1240,6 +1278,11 @@ std::string Submap::save_data()
   }
   ret << "Rotation: " << int(rotation) << std::endl;
   ret << "Level: " << level << std::endl;
+  if (uniform()) {
+    ret << "Fill: " << tiles[0][0].hp << " " << tiles[0][0].terrain->name <<
+           std::endl << "Done";
+    return ret.str();
+  }
   ret << "Tiles: " << std::endl;
   for (int x = 0; x < SUBMAP_SIZE; x++) {
     for (int y = 0; y < SUBMAP_SIZE; y++) {
@@ -1269,6 +1312,24 @@ bool Submap::load_data(std::istream& data)
             debugmsg("Failed to read Submap Tile [%d:%d]", x, y);
             return false;
           }
+        }
+      }
+
+    } else if (ident == "fill:") {      // Snakeskin: see Submap::uniform
+      int hp;
+      std::string tername;
+      data >> hp;
+      std::getline(data, tername);
+      tername = trim(tername);
+      Terrain* ter = TERRAIN.lookup_name(tername);
+      if (!ter) {
+        debugmsg("Unknown terrain '%s' in Submap fill.", tername.c_str());
+        return false;
+      }
+      for (int x = 0; x < SUBMAP_SIZE; x++) {
+        for (int y = 0; y < SUBMAP_SIZE; y++) {
+          tiles[x][y].set_terrain(ter);
+          tiles[x][y].hp = hp;
         }
       }
 
@@ -1492,11 +1553,12 @@ void Submap_pool::save_all()
       int start_x = sx * SECTOR_SIZE, start_y = sy * SECTOR_SIZE;
       for (int mx = start_x; mx < start_x + SECTOR_SIZE; mx++) {
         for (int my = start_y; my < start_y + SECTOR_SIZE; my++) {
-          Tripoint curpos(mx, my, 0);
-          while (point_map.count(curpos) > 0) {
+// Snakeskin: underground levels too (the old loop went up from z 0)
+          for (int z = UNDERGROUND_MIN; z <= SUBMAP_Z_TOP; z++) {
+            Tripoint curpos(mx, my, z);
+            if (point_map.count(curpos) == 0) continue;
             fout << curpos.x << " " << curpos.y << " " << curpos.z <<
                     std::endl << point_map[curpos]->save_data() << std::endl;
-            curpos.z++;
           }
         }
       }
@@ -1584,16 +1646,16 @@ void Submap_pool::clear_submaps(int sector_x, int sector_y)
 */
         for (int mx = start_x; mx < start_x + SECTOR_SIZE; mx++) {
           for (int my = start_y; my < start_y + SECTOR_SIZE; my++) {
-            Tripoint curpos = Tripoint(mx, my, 0);
-// while loop moves upwards until we stop having maps
-            while (point_map.count(curpos) > 0) {
+// Snakeskin: every level, underground included
+            for (int z = UNDERGROUND_MIN; z <= SUBMAP_Z_TOP; z++) {
+              Tripoint curpos = Tripoint(mx, my, z);
+              if (point_map.count(curpos) == 0) continue;
               Submap* curmap = point_map[curpos];
               fout << curpos.x << " " << curpos.y << " " << curpos.z <<
                       std::endl << curmap->save_data() << std::endl;
               remove_point(curpos);
               remove_submap(curmap);
               num_removed++;
-              curpos.z++;
             }
           } // for (start_y <= mx < start_x + SECTOR_SIZE
         } // for (start_x <= mx < start_x + SECTOR_SIZE
@@ -1737,6 +1799,12 @@ Submap* Submap_pool::generate_submap(int x, int y, int z)
 Submap* Submap_pool::generate_submap(Tripoint p)
 {
   Submap* sub = new Submap;
+  if (p.z < 0) {                  // Snakeskin: underground
+    sub->generate_underground(p.z);
+    point_map[p] = sub;
+    instances.push_back(sub);
+    return sub;
+  }
   if (p.z > 0) {
     Submap* below = at_location(p.x, p.y, p.z - 1);
     Worldmap_tile *tile = GAME.worldmap->get_tile(p.x, p.y);
@@ -1806,8 +1874,24 @@ void Map::generate(Worldmap *world, int wposx, int wposy, int wposz)
   if (wposz != -999) {
     posz = wposz;
   }
-// TODO: Support posz < 0
-  for (int z = 0; z <= posz + 1; z++) {
+// Snakeskin: the level you're on, one above and one below (never past the
+// bottom of the world).  Slots for other levels are cleared: the pool may
+// have dropped the submaps they pointed at.
+  for (int x = 0; x < MAP_SIZE; x++) {
+    for (int y = 0; y < MAP_SIZE; y++) {
+      for (int z = 0; z < VERTICAL_MAP_SIZE * 2 + 1; z++) {
+        submaps[x][y][z] = NULL;
+      }
+    }
+  }
+  int zlow = posz - 1;
+  if (zlow < UNDERGROUND_MIN) {
+    zlow = UNDERGROUND_MIN;
+  }
+  if (posz > 0) {
+    zlow = 0;                     // upstairs: the ground floor and up
+  }
+  for (int z = zlow; z <= posz + 1; z++) {
     int z_index = z + VERTICAL_MAP_SIZE - posz;
     for (int x = 0; x < MAP_SIZE; x++) {
       for (int y = 0; y < MAP_SIZE; y++) {
@@ -2135,6 +2219,9 @@ bool Map::add_item(Item item, int x, int y, int z)
   int sx = x / SUBMAP_SIZE, sy = y / SUBMAP_SIZE;
   x %= SUBMAP_SIZE;
   y %= SUBMAP_SIZE;
+  if (!submaps[sx][sy][z]) {
+    return false;
+  }
   return submaps[sx][sy][z]->add_item(item, x, y);
 }
 
@@ -2263,6 +2350,9 @@ std::vector<Item>* Map::items_at(int x, int y, int z)
   int sx = x / SUBMAP_SIZE, sy = y / SUBMAP_SIZE;
   x %= SUBMAP_SIZE;
   y %= SUBMAP_SIZE;
+  if (!submaps[sx][sy][z]) {
+    return NULL;
+  }
   return submaps[sx][sy][z]->items_at(x, y);
 }
 

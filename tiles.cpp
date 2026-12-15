@@ -2342,11 +2342,12 @@ void Game::draw_tiles_view()
   }
 
 // Pass 4b: the light of the hour over everything in the view
-  daylight_tint(cv.px, cv.w, pw, ph, time.daylight(), time.get_hour() >= 12);
+  daylight_tint(cv.px, cv.w, pw, ph, player->pos.z < 0 ? 0.f : time.daylight(),
+                time.get_hour() >= 12);   // Snakeskin: dark underground
 
 // Pass 4c: the weather - grey skies, fog thickening with distance, rain and
 // snow falling (not indoors), lightning
-  {
+  if (player->pos.z >= 0) {     // Snakeskin: no weather underground
     int wn = weather_now();
     int dim = 256;
     switch (wn) {

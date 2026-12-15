@@ -1706,3 +1706,45 @@ name: workbench
   done
   debris: 2-4 wood plank / 0-3 nails
 done
+
+# Snakeskin: underground (map.cpp Submap::generate_underground).  Everything
+# below the ground starts solid; z -1 is soil, z -2 and down rock.
+name: packed earth
+  glyph: # brown black
+  movecost: 0
+  flags: opaque plural
+done
+
+name: solid rock
+  glyph: # dkgray black
+  movecost: 0
+  flags: opaque
+done
+
+name: earth floor
+  glyph: . brown black
+  movecost: 100
+  flags: plural floor indoors
+done
+
+name: rock floor
+  glyph: . ltgray black
+  movecost: 100
+  flags: floor indoors
+done
+
+name: dug steps down
+  display_name: steps down
+  glyph: > brown black
+  inverse: dug steps up
+  movecost: 100
+  flags: stairs_down plural
+done
+
+name: dug steps up
+  display_name: steps up
+  glyph: < brown black
+  inverse: dug steps down
+  movecost: 100
+  flags: stairs_up plural indoors
+done

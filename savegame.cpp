@@ -755,7 +755,8 @@ bool Game::load_game(std::string world_name)
   }
   SUBMAP_POOL.load_area_centered_on(wt.x, wt.y);
   map = new Map;
-  map->generate(worldmap, wt.x - MAP_SIZE / 2, wt.y - MAP_SIZE / 2, 0);
+  map->generate(worldmap, wt.x - MAP_SIZE / 2, wt.y - MAP_SIZE / 2,
+                pa.z);   // Snakeskin: the level you saved on (upstairs, underground)
   entities.clear();
   entities.add_entity(player);
   player->pos = to_local(pa);

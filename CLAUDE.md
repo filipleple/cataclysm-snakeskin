@@ -916,9 +916,29 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Z-levels (as of 2026-11-29): Cataclysm II's upper floors work - houses, bars, banks, factories,
   library (mainland and landmark buildings; harbors and our villages have none) have stairs; the
   floor above is `Submap::generate_above` (a spec of the same `subname`, `floor: n`). Verified by
-  script: up, walk, down, save/load upstairs. Limits: Map::generate builds z 0 and up only (no
-  basements); monsters spawn on z 0 only; tile memory is z 0 only; open air upstairs is drawn
-  black (no view down). Test: `{goto:stairs}` puts you on the nearest stairs up.
+  script: up, walk, down, save/load upstairs. Open air upstairs is drawn black (no view down).
+  Test: `{goto:stairs}` puts you on the nearest stairs up.
+- Underground, phase 1 (2026-12-15): the world goes down to `UNDERGROUND_MIN` (-2); the pool
+  saves levels -2..`SUBMAP_Z_TOP` (8). `Submap_pool::generate_submap` makes z < 0 with
+  `Submap::generate_underground`: all `packed earth` at z -1, `solid rock` below (opaque, no
+  smash). Dug space is `earth floor` / `rock floor` (indoors: no rain, climate as indoors);
+  `dug steps down` / `dug steps up` (tiles t_slope_*). A tile can't be both, so deeper steps
+  go beside the ones you came down. `Map::generate` loads your level, one above and one below
+  (upstairs: 0 and up), never under -2, and NULLs the other slots first (they could point at
+  submaps the pool had freed). `add_item`/`items_at` check for a NULL submap. Load builds
+  the map at the saved z (savegame.cpp; it was always 0 - a save made off the ground put
+  you on a NULL tile). Stale world tiles regenerate z >= 0 only (basements survive a town
+  falling). Light: `Game::ambient_light()` = 1 below ground (only your lamp/fire beyond
+  that; no weather cap), used by `get_light_level` and the fire-light check; the tiles view
+  tints the underground as night and skips the weather pass. Tile memory keys add z * 1e9
+  (z 0 keys unchanged, so old saves load). Compact sectors: a submap whose tiles all share
+  one bare terrain and hp (`Submap::uniform`) saves as `Fill: hp name` - open air above and
+  untouched earth below are one line each (sector folders ~45 MB -> ~10.5 MB with two more
+  levels). Older builds can't read the new sector files.
+  Still to do: digging as constructions (phase 2), caves and ore (3), monsters per level and
+  on stairs (4; they spawn on z 0 only). Test: `{digdown:r}` makes steps down where you stand
+  (beside them if you're on steps up), hollows radius r at the foot and takes you down;
+  log.txt's player line now has z.
 
 ### 6.22b Seas your boat can take (2026-11-29)
 - `Game::sea_reachable(from, target, radius)` (sea.cpp): flood over world tiles that are water +

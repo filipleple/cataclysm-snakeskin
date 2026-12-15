@@ -1362,7 +1362,7 @@ void Game::boat_part_light()
     set_temp_light_level(8);
   }
 // Lit hearths and open fires light the ground around them
-  if (time.get_light_level() < 7 && map && player) {
+  if (ambient_light() < 7 && map && player) {
     for (int x = player->pos.x - 6; x <= player->pos.x + 6; x++) {
       for (int y = player->pos.y - 6; y <= player->pos.y + 6; y++) {
         Tile* t = map->get_tile(x, y, player->pos.z);
