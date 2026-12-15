@@ -637,8 +637,7 @@ bool Tile::apply_signal(std::string signal, Entity* user)
 
   if (success <= 0) {
     if (tell) {
-      GAME.add_msg("<c=red>%s (0 percent success rate)<c=/>",
-                   handler.failure_message.c_str());
+      GAME.add_msg("%s", handler.failure_message.c_str());   // Snakeskin: no odds shown
     }
     return true;  // True since we *tried*
 

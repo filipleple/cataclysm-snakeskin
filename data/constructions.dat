@@ -11,7 +11,9 @@
 #   component: item count | item count
 #   needs: ground | water | shallows | window | window_frame | door_frame |
 #          door | hole | rubble | tree | brush | boulder | wood_wall |
-#          stone_wall | wood_floor | wood_furniture
+#          stone_wall | wood_floor | wood_furniture |
+#          dig_soil | dig_rock (steps down beside you, at z 0 / -1) |
+#          earth | rock (dig out below ground) | steps_down (dug steps)
 #          (ground = open floor with nothing on it; water = sea or shallows)
 #   yields: item count | item count    (all of these, left on the square)
 #   terrain: <terrain it becomes>      (or)
@@ -560,4 +562,55 @@ construction: log palisade
   component: rope 2 | cordage 6
   needs: ground
   terrain: log palisade
+done
+
+# ---- Underground (Snakeskin).  Steps go down beside you; the level below
+# starts solid and you dig it out a square at a time.  Too near water and it
+# seeps in.
+
+construction: dig steps down
+  category: digging
+  time: 240
+  skill: construction 1
+  quality: digging 2
+  needs: dig_soil
+  terrain: dug steps down
+done
+
+construction: cut steps down into the rock
+  category: digging
+  time: 480
+  skill: construction 1
+  quality: mining 2
+  needs: dig_rock
+  terrain: dug steps down
+  yields: rock 6
+done
+
+construction: dig out earth
+  category: digging
+  time: 60
+  quality: digging 2
+  needs: earth
+  terrain: earth floor
+done
+
+construction: dig out rock
+  category: digging
+  time: 180
+  quality: mining 2
+  needs: rock
+  terrain: rock floor
+  yields: rock 6
+done
+
+construction: hatch over the steps
+  category: digging
+  time: 45
+  quality: hammering 2
+  component: wood plank 4
+  component: nails 12 | wood dowel 6
+  component: scrap metal 1
+  needs: steps_down
+  terrain: closed hatch
 done

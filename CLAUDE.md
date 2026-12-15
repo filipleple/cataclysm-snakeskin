@@ -935,8 +935,29 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   one bare terrain and hp (`Submap::uniform`) saves as `Fill: hp name` - open air above and
   untouched earth below are one line each (sector folders ~45 MB -> ~10.5 MB with two more
   levels). Older builds can't read the new sector files.
-  Still to do: digging as constructions (phase 2), caves and ore (3), monsters per level and
-  on stairs (4; they spawn on z 0 only). Test: `{digdown:r}` makes steps down where you stand
+  Still to do: caves and ore (phase 3), monsters per level and on stairs (4; they spawn on
+  z 0 only and don't yet follow you down).
+- Digging, phase 2 (2026-12-15; constructions.dat category `digging`, workshop.cpp): `dig steps
+  down` (needs `dig_soil`: a clear floor square beside you at z 0, digging 2, 240 min; house
+  floors count, so a cellar under your own house works) and `cut steps down into the rock`
+  (`dig_rock`: at z -1, mining 2, 480 min, 6 rocks) set the square to `dug steps down` and the
+  one below to `dug steps up`; refused within 1 of water on the same level or if the foot
+  would flood. `dig out earth` (`earth`, digging 2, 60 min) / `dig out rock` (`rock`, mining 2,
+  180 min, 6 rocks) on the square beside you. `Game::dig_floods(p)`: any water in the 3x3 on
+  the level above, and for z -2 also a WTF_WATER world tile over any of them (z 0 isn't loaded
+  from there) -> the dug square becomes `seeping water` (wadeable, indoors) with "Water seeps
+  in as you break through." Under the harbor that starts ~5 tiles from the quay. `fill in the
+  shallows` (10 rocks) works on seeping water and leaves earth floor underground.
+  Hatch (`hatch over the steps`, needs `steps_down`: 4 planks, nails/dowels, 1 scrap metal):
+  `closed hatch` (floor, walk over it; `o` -> `open hatch` = stairs_down; `C` shuts it);
+  from below, `C` on the steps under an open hatch -> `barred hatch` ("You pull the hatch shut
+  and bar it."), whose open signal always fails ("It won't budge - barred from below.", hp 250,
+  smash bash 14, destroyed to bare steps); `<` under a closed or barred hatch pushes it open
+  first (game.cpp IACTION_MOVE_UP). Terrain signals with success 0 no longer print "(0 percent
+  success rate)". Tiles: t_manhole_cover / t_manhole for the hatch, t_water_sh for seeping.
+  Test commands: `{quickwork:1}` (timed work ends next turn - raids and cold otherwise break
+  off long digs at the harbor), `{pack:item=n}` (into your pack). The construction menu
+  remembers its category per run: the first `*{left}` reaches `digging`, later `*` opens there. Test: `{digdown:r}` makes steps down where you stand
   (beside them if you're on steps up), hollows radius r at the foot and takes you down;
   log.txt's player line now has z.
 

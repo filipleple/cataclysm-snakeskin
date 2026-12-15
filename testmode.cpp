@@ -12,6 +12,8 @@
 #include "item_type.h"
 #include "skill.h"
 
+bool SCRIPT_QUICK_WORK = false;   // {quickwork:1}
+
 /* Scripted test runs (main.cpp: --keys, --script, --load, --new, --seed).
  * When the key queue runs dry the run ends and this writes <out>/log.txt: the
  * state of the game and the whole message log, so a run can be checked
@@ -431,6 +433,27 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       map->add_item(it, player->pos);
     }
     add_msg("(test) %d %s at your feet.", t ? n : 0, nm.c_str());
+  }
+// {quickwork:1}: timed work finishes on the next turn (so a raid or the cold
+// can't break off a long job under test); {quickwork:0} back to normal
+  if (cmd == "quickwork") {
+    SCRIPT_QUICK_WORK = atoi(arg.c_str()) != 0;
+  }
+// {pack:item=n}: into your pack instead (what doesn't fit goes at your feet)
+  if (cmd == "pack" && player) {
+    size_t eq = arg.find('=');
+    std::string nm = arg.substr(0, eq);
+    int n = eq == std::string::npos ? 1 : atoi(arg.substr(eq + 1).c_str());
+    Item_type* t = ITEM_TYPES.lookup_name(nm);
+    for (int k = 0; t && k < n; k++) {
+      Item it(t);
+      it.prep_for_generation();
+      if (!player->add_item(it)) {
+        yours_on_ground.insert(it.get_uid());
+        map->add_item(it, player->pos);
+      }
+    }
+    script_note("pack: " + std::to_string(t ? n : 0) + " " + nm);
   }
 // {fire:label}: turns of fire left on each tile beside you
   if (cmd == "fire" && player) {

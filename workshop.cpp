@@ -511,7 +511,8 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
   }
 // Snakeskin: more things to build on, or take apart
   if (job.needs == "shallows") {
-    if (ter != "shallow water" && ter != "shallow salt water") {
+    if (ter != "shallow water" && ter != "shallow salt water" &&
+        ter != "seeping water") {
       why = "That needs shallow water to fill in.";
       return false;
     }
@@ -577,6 +578,66 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     if (f != "crate" && f != "tall crate" && f != "table" && f != "wood chair" &&
         f != "bench" && f != "desk" && f != "stool" && f != "floating crate") {
       why = "That needs wooden furniture to break up.";
+      return false;
+    }
+    return true;
+  }
+// Snakeskin: digging down and out (z-levels).  The level below starts solid.
+  if (job.needs == "dig_soil" || job.needs == "dig_rock") {
+    bool rock = job.needs == "dig_rock";
+    if (p.z != (rock ? -1 : 0)) {
+      why = rock ? "Rock lies under the soil - dig down to it first." :
+                   "You dig down from the ground.";
+      return false;
+    }
+    if (map->has_flag(TF_WATER, p) || !map->has_flag(TF_FLOOR, p) ||
+        map->has_flag(TF_STAIRS_UP, p) || map->has_flag(TF_STAIRS_DOWN, p) ||
+        t->furniture.is_real() || map->move_cost(p) == 0 ||
+        ter.find("pier") != std::string::npos || ter == "hole") {
+      why = "You need clear, open ground for that.";
+      return false;
+    }
+    if (!t->items.empty()) {
+      why = "Clear the things off that square first.";
+      return false;
+    }
+    for (int dx = -1; dx <= 1; dx++) {
+      for (int dy = -1; dy <= 1; dy++) {
+        if (map->has_flag(TF_WATER, p.x + dx, p.y + dy, p.z)) {
+          why = "Too near the water - it would flood.";
+          return false;
+        }
+      }
+    }
+    Tripoint foot(p.x, p.y, p.z - 1);
+    Tile* below = map->get_tile(foot);
+    std::string bn = below && below->terrain ? below->terrain->name : "";
+    if (bn != "packed earth" && bn != "solid rock" && bn != "earth floor" &&
+        bn != "rock floor") {
+      why = "You can't dig down there.";
+      return false;
+    }
+    if (dig_floods(foot)) {
+      why = "Too near the water - it would flood.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "earth" || job.needs == "rock") {
+    if (ter != (job.needs == "earth" ? "packed earth" : "solid rock")) {
+      why = job.needs == "earth" ? "That needs packed earth to dig." :
+                                   "That needs solid rock to cut.";
+      return false;
+    }
+    return true;
+  }
+  if (job.needs == "steps_down") {
+    if (ter != "dug steps down") {
+      why = "That goes over steps you've dug.";
+      return false;
+    }
+    if (!t->items.empty()) {
+      why = "Clear the things off the steps first.";
       return false;
     }
     return true;
@@ -697,6 +758,10 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "boulder" ? "on a boulder" :
                          j.needs == "stone_wall" ? "on a stone wall" :
                          j.needs == "wood_floor" ? "on a plank floor" :
+                         j.needs == "earth" ? "on packed earth, below ground" :
+                         j.needs == "rock" ? "on solid rock, below ground" :
+                         j.needs == "dig_rock" ? "on a floor below ground" :
+                         j.needs == "steps_down" ? "on dug steps" :
                                                        "on open ground";
         std::string res = j.needs == "raft" ? "a raft of your own" :
                           !j.terrain.empty() ? j.terrain :
@@ -786,7 +851,9 @@ void Game::start_work(int kind, int index, Tripoint target, int cell,
   work.part = part;
   work.what = what;
   int speed = std::max(10, player->get_speed());
-  player->set_activity(PLAYER_ACTIVITY_WORK, MINUTES(minutes) * 100 * 100 / speed);
+  extern bool SCRIPT_QUICK_WORK;     // testmode.cpp {quickwork:1}
+  player->set_activity(PLAYER_ACTIVITY_WORK, SCRIPT_QUICK_WORK ? 1 :
+                       MINUTES(minutes) * 100 * 100 / speed);
   add_msg(kind == WORK_BUILD ? "You set to work: %s. (%d minutes)" :
                                "You start %s. (%d minutes)", what.c_str(), minutes);
 }
@@ -935,9 +1002,25 @@ void Game::finish_work()
       return;
     }
     Tile* t = map->get_tile(work.target);
+// Snakeskin: steps down come out on steps up at the foot; digging out near
+// water lets it in
+    bool flooded = (j.needs == "earth" || j.needs == "rock") &&
+                   dig_floods(work.target);
+    if (j.needs == "dig_soil" || j.needs == "dig_rock") {
+      Tile* below = map->get_tile(work.target.x, work.target.y, work.target.z - 1);
+      Terrain* up = TERRAIN.lookup_name("dug steps up");
+      if (below && up) below->set_terrain(up);
+    }
     if (!j.terrain.empty()) {
-      Terrain* ter = TERRAIN.lookup_name(j.terrain);
+      std::string tn = flooded ? "seeping water" : j.terrain;
+      if (j.needs == "shallows" && work.target.z < 0) {
+        tn = "earth floor";         // a flooded square underground, filled
+      }
+      Terrain* ter = TERRAIN.lookup_name(tn);
       if (ter && t) t->set_terrain(ter);
+    }
+    if (flooded) {
+      add_msg("<c=ltblue>Water seeps in as you break through.<c=/>");
     }
     if (!j.furniture.empty()) {
       Furniture_type* ft = FURNITURE_TYPES.lookup_name(j.furniture);
@@ -972,6 +1055,32 @@ void Game::finish_work()
   } else if (work.kind == WORK_REMOVE) {
     finish_part_work(false);
   }
+}
+
+// Snakeskin: would digging out this square below ground let water in?  Any
+// water in the 3x3 on the level above; for deeper levels, a lake or the sea
+// over any of those squares on the world map too (that level isn't loaded).
+bool Game::dig_floods(Tripoint p)
+{
+  if (p.z >= 0) {
+    return false;
+  }
+  for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -1; dy <= 1; dy++) {
+      Tripoint q(p.x + dx, p.y + dy, p.z + 1);
+      if (map->has_flag(TF_WATER, q)) {
+        return true;
+      }
+      if (p.z + 1 < 0 && worldmap) {
+        Tripoint a = to_absolute(q);
+        Worldmap_tile* wt = worldmap->get_tile(a.x / SUBMAP_SIZE, a.y / SUBMAP_SIZE);
+        if (wt && wt->terrain && wt->terrain->has_flag(WTF_WATER)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 // The raft is done: she's your boat now, afloat where you built her

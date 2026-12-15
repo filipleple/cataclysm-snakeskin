@@ -640,6 +640,15 @@ void Game::do_action(Interface_action act)
       if (!map->has_flag(TF_STAIRS_UP, player->pos)) {
         add_msg("You cannot go up here.");
       } else {
+// Snakeskin: a hatch over the steps is pushed open from below
+        Tile* above = map->get_tile(player->pos.x, player->pos.y, player->pos.z + 1);
+        std::string an = above && above->terrain ? above->terrain->name : "";
+        if (an == "closed hatch" || an == "barred hatch") {
+          Terrain* open = TERRAIN.lookup_name("open hatch");
+          if (open) above->set_terrain(open);
+          add_msg(an == "barred hatch" ? "You lift the bar and push the hatch open." :
+                                         "You push the hatch open.");
+        }
         player_move_vertical(1);
       }
       break;
@@ -690,6 +699,22 @@ there.<c=/>", map->get_name(player->pos).c_str());
     } break;
 
     case IACTION_CLOSE: {
+// Snakeskin: on the steps under an open hatch, pull it shut and bar it
+      {
+        Tile* above = map->has_flag(TF_STAIRS_UP, player->pos) ?
+                      map->get_tile(player->pos.x, player->pos.y, player->pos.z + 1) : NULL;
+        if (above && above->terrain && above->terrain->name == "open hatch") {
+          if (entities.entity_at(Tripoint(player->pos.x, player->pos.y, player->pos.z + 1))) {
+            add_msg("Something's standing in the hatchway.");
+          } else {
+            Terrain* barred = TERRAIN.lookup_name("barred hatch");
+            if (barred) above->set_terrain(barred);
+            add_msg("You pull the hatch shut and bar it.");
+            player->use_ap(100);
+          }
+          break;
+        }
+      }
       Point dir = pick_adjacent("Close where?", 1);
       if (dir.x != -2) {
         Tripoint close = player->pos + dir;

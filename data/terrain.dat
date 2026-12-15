@@ -1748,3 +1748,65 @@ name: dug steps up
   movecost: 100
   flags: stairs_up plural indoors
 done
+
+# Snakeskin: ground water that came in where you dug too near the sea
+name: seeping water
+  glyph: ~ ltblue black
+  movecost: 300
+  flags: water plural indoors
+done
+
+# Snakeskin: a hatch over dug steps.  Closed from above it's floor; barred
+# from below (C on the steps under it) it won't open from above.  < under a
+# closed or barred hatch pushes it open (game.cpp).
+name: closed hatch
+  display_name: hatch
+  glyph: = brown black
+  movecost: 100
+  hp: 60
+  destroy: dug steps down
+  signal: open
+    result: open hatch
+    success_message: You lift the hatch.
+  done
+  flags: floor flammable
+  smash:
+    failure_sound: "thud."
+    success_sound: wood splintering.
+    armor: bash 8
+  done
+  debris: 1-2 wood plank
+done
+
+name: open hatch
+  display_name: open hatch
+  glyph: > brown black
+  movecost: 100
+  hp: 60
+  destroy: dug steps down
+  signal: close
+    result: closed hatch
+    success_message: You let the hatch fall shut.
+  done
+  flags: stairs_down flammable
+done
+
+name: barred hatch
+  display_name: hatch
+  glyph: = brown black
+  movecost: 100
+  hp: 250
+  destroy: dug steps down
+  signal: open
+    result: open hatch
+    success_rate: 0
+    failure_message: It won't budge - barred from below.
+  done
+  flags: floor flammable
+  smash:
+    failure_sound: "thud."
+    success_sound: wood splintering.
+    armor: bash 14
+  done
+  debris: 1-3 wood plank
+done

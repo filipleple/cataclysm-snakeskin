@@ -799,6 +799,7 @@ public:
   bool remembers(Tripoint abs);
   int  memory_at(Tripoint abs);              // 0, 1, 2 (any level)
   int  ambient_light();     // daylight, 1 underground
+  bool dig_floods(Tripoint local);   // workshop.cpp: water would seep in
   void remember(Tripoint abs, bool furniture);
   bool player_sees(Tripoint local);          // in sight now (light, fog)
   bool wadeable(Tripoint local);             // shallow water you can stand in
