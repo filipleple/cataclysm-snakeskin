@@ -106,6 +106,8 @@ int connect_group(const std::string &name)
       name.find("door") != std::string::npos ||
       name.find("window") != std::string::npos ||
       name.find("column") != std::string::npos) return 3;
+  if (name == "packed earth" || name == "buried stone" ||       // Snakeskin: the ground
+      name == "root-bound earth") return 4;
   return 0;
 }
 
@@ -169,6 +171,7 @@ int TW_DRAW = 24, TH_DRAW = 24;   // drawn size of a tile, in pixels
 // background, so a cactus stands on sand rather than on a dirt square).
 std::string TILE_SEASON;
 bool TILE_PICKED = false, TILE_UPPER = false, TILE_ON_GROUND = false;
+Point TILE_AT(0, 0);    // Snakeskin: absolute x,y of the tile being drawn (seamless textures)
 
 void blit_ref(const Tile_ref &r, int px, int py, int rot)
 {
@@ -489,6 +492,111 @@ void draw_picket_tile(int px, int py, int mask)
   }
 }
 
+// Snakeskin: packed earth, hand-drawn (the tileset only has solid rock).
+// Brown, mottled, flecked with pebbles and darker clods; the texture runs on
+// from tile to tile (worked out from the world position), and a face toward
+// anything that isn't earth gets a dark rim with a crumbly lip, so a tunnel
+// reads as cut into the ground.
+unsigned int earth_hash(int x, int y)
+{
+  unsigned int h = (unsigned int)x * 374761393u + (unsigned int)y * 668265263u;
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return h ^ (h >> 16);
+}
+
+float earth_noise(float x, float y)
+{
+  int x0 = (int)std::floor(x), y0 = (int)std::floor(y);
+  float fx = x - x0, fy = y - y0;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  float a = (earth_hash(x0, y0) & 1023) / 1023.0f, b = (earth_hash(x0 + 1, y0) & 1023) / 1023.0f;
+  float c = (earth_hash(x0, y0 + 1) & 1023) / 1023.0f, d = (earth_hash(x0 + 1, y0 + 1) & 1023) / 1023.0f;
+  return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+}
+
+void draw_earth_tile(int px, int py, int mask)
+{
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  float k = 24.0f / T;                       // texture in 24-px tile units
+  int rim = std::max(3, T / 6);
+  for (int y = 0; y < T; y++) {
+    int yy = py + y;
+    if (yy < 0 || yy >= bh) continue;
+    for (int x = 0; x < T; x++) {
+      int xx = px + x;
+      if (xx < 0 || xx >= bw) continue;
+      float wx = TILE_AT.x * 24.0f + x * k, wy = TILE_AT.y * 24.0f + y * k;
+      float m = earth_noise(wx / 11.0f, wy / 11.0f) * 0.6f + earth_noise(wx / 4.0f, wy / 4.0f) * 0.4f;
+      int r = 78 + (int)(m * 34), g = 56 + (int)(m * 24), b = 38 + (int)(m * 14);
+      unsigned int h = earth_hash((int)wx, (int)wy);
+      int fine = (int)(h % 11) - 5;
+      r += fine; g += fine; b += fine;
+// pebbles (grey flecks) and dark clods, on a coarser grid
+      unsigned int hp = earth_hash((int)(wx / 4), (int)(wy / 4) + 7919);
+      if (hp % 71 == 0) { r = 150 + fine; g = 128 + fine; b = 100 + fine; }      // a stone
+      else if (hp % 71 == 1) { r = 112 + fine; g = 96 + fine; b = 78 + fine; }   // a smaller one
+      else if (hp % 23 == 2) { r -= 24; g -= 20; b -= 14; }                    // a clod
+// a dug face: dark rim toward the open, a lighter crumbly lip behind it
+      int dn = 99;
+      if (!(mask & 1)) dn = std::min(dn, y);
+      if (!(mask & 2)) dn = std::min(dn, T - 1 - x);
+      if (!(mask & 4)) dn = std::min(dn, T - 1 - y);
+      if (!(mask & 8)) dn = std::min(dn, x);
+      int jag = (int)(earth_hash((int)wx / 2, (int)wy / 2 + 31) % 2);
+      if (dn < rim - 1 + jag) { r = r * 45 / 100; g = g * 45 / 100; b = b * 45 / 100; }
+      else if (dn < rim + 1 + jag) { r += 22; g += 16; b += 10; }
+      r = std::max(0, std::min(255, r));
+      g = std::max(0, std::min(255, g));
+      b = std::max(0, std::min(255, b));
+      buf[yy * bw + xx] = (r << 16) | (g << 8) | b;
+    }
+  }
+}
+
+// Snakeskin: earth bound with roots - the earth, with pale roots winding
+// through it.  Strands cross each tile from edge to edge at a place set by its
+// row (across) or column (down), so roots in neighbouring tiles join.
+void draw_roots_tile(int px, int py, int mask)
+{
+  draw_earth_tile(px, py, mask);
+  int bw, bh;
+  unsigned int* buf = tiles_buffer(bw, bh);
+  int T = TW_DRAW;
+  float th = std::max(1.5f, T / 10.0f);
+  for (int pass = 0; pass < 2; pass++) {     // outlines, then the pale cores over them
+  for (int k = 0; k < 4; k++) {
+    bool across = (k % 2 == 0);
+    unsigned int h = across ? earth_hash(TILE_AT.y * 3 + k, 911) : earth_hash(TILE_AT.x * 3 + k, 577);
+    float base = T * (0.15f + 0.7f * ((h & 255) / 255.0f));
+    float amp = T * (0.08f + 0.12f * (((h >> 8) & 255) / 255.0f));
+    float freq = 0.8f + 1.6f * (((h >> 16) & 255) / 255.0f);
+    float ph = ((h >> 24) & 255) / 40.0f;
+    float w = th * (k < 2 ? 1.0f : 0.7f);
+    for (int t = 0; t < T * 3; t++) {
+      float u = t / 3.0f;                         // along the strand, in px
+      float g = across ? TILE_AT.x * (float)T + u : TILE_AT.y * (float)T + u;
+      float v = base + amp * std::sin(g / T * 6.283f * freq + ph);
+      int cx = across ? (int)u : (int)v, cy = across ? (int)v : (int)u;
+      for (int dy = -(int)w; dy <= (int)w; dy++) {
+        for (int dx = -(int)w; dx <= (int)w; dx++) {
+          if (dx * dx + dy * dy > w * w + 0.5f) continue;
+          int x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= T || y >= T) continue;
+          int xx = px + x, yy = py + y;
+          if (xx < 0 || yy < 0 || xx >= bw || yy >= bh) continue;
+          float rr = std::sqrt((float)(dx * dx + dy * dy));
+          if (pass == 0) buf[yy * bw + xx] = 0x3A2A1C;
+          else if (rr <= w - 0.9f) buf[yy * bw + xx] = rr < w * 0.3f ? 0xE0C898 : 0xC4A472;
+        }
+      }
+    }
+  }
+  }
+}
+
 void draw_id(const std::string &id_in, int px, int py, int mask)
 {
   if (id_in.empty()) {
@@ -504,6 +612,14 @@ void draw_id(const std::string &id_in, int px, int py, int mask)
   }
   if (id_in == "draw_boulder") {
     draw_boulder_tile(px, py);
+    return;
+  }
+  if (id_in == "draw_roots") {
+    draw_roots_tile(px, py, mask);
+    return;
+  }
+  if (id_in == "draw_earth") {
+    draw_earth_tile(px, py, mask);
     return;
   }
   if (id_in == "draw_pier") {
@@ -1940,8 +2056,23 @@ void season_cell(unsigned int* px, int stride, int x0, int y0, int w, int h,
 }
 
 // The light: day 0..1 (Time::daylight); warm while the sun is low
-void daylight_tint(unsigned int* px, int stride, int w, int h, float day, bool evening)
+void daylight_tint(unsigned int* px, int stride, int w, int h, float day, bool evening,
+                   bool under = false)
 {
+  if (under) {
+// Snakeskin: below ground there's no sky - lamplight, dim and a little warm,
+// not moonlight blue (earth stays brown)
+    for (int y = 0; y < h; y++) {
+      unsigned int* row = px + y * stride;
+      for (int x = 0; x < w; x++) {
+        unsigned int c = row[x];
+        int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+        row[x] = (clamp255(r * 150 >> 8) << 16) | (clamp255(g * 138 >> 8) << 8) |
+                 clamp255(b * 118 >> 8);
+      }
+    }
+    return;
+  }
   if (day >= 0.999f) return;
 // Scales, never adds, so the unlit dark stays black
   float k = 0.34f + 0.66f * day;                         // brightness
@@ -2036,6 +2167,7 @@ void Game::draw_tiles_view()
                      map->senses(player->pos.x, player->pos.y, z, tx, ty, z,
                                  range, SENSE_SIGHT);
       Tripoint abs_pos = to_absolute(Tripoint(tx, ty, z));
+      TILE_AT = Point(abs_pos.x, abs_pos.y);
       Tile* t = map->get_tile(tx, ty, z);
       int mem = 0;
       if (visible) {
@@ -2396,7 +2528,7 @@ void Game::draw_tiles_view()
 
 // Pass 4b: the light of the hour over everything in the view
   daylight_tint(cv.px, cv.w, pw, ph, player->pos.z < 0 ? 0.f : time.daylight(),
-                time.get_hour() >= 12);   // Snakeskin: dark underground
+                time.get_hour() >= 12, player->pos.z < 0);   // Snakeskin: lamplit underground
 
 // Pass 4c: the weather - grey skies, fog thickening with distance, rain and
 // snow falling (not indoors), lightning

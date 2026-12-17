@@ -102,7 +102,7 @@ terrain: dirt mound = t_dirtmound
 terrain: fungal tree = t_tree_fungal
 terrain: escalator up = t_stairs_up
 terrain: escalator down = t_stairs_down
-terrain: packed earth = t_rock
+terrain: packed earth = draw_earth
 terrain: solid rock = t_rock
 terrain: earth floor = t_dirtfloor
 terrain: rock floor = t_rock_floor
@@ -483,8 +483,8 @@ item: hot coffee = coffee
 item: splint = arm_splint
 
 # Snakeskin: underground dressing
-terrain: root-bound earth = t_root_wall
-terrain: buried stone = t_rock_wall
+terrain: root-bound earth = draw_roots
+terrain: buried stone = draw_earth+draw_boulder
 terrain: stalagmite = t_rock_floor+t_little_column
 terrain: rock column = t_rock_floor+t_column
 terrain: cave pool = t_rock_floor+t_water_pool
