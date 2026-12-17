@@ -2481,6 +2481,7 @@ void Entity::attack(Entity* target)
     }
     int miss_penalty = rng(0, att.speed);
     use_ap(miss_penalty);
+    if (target->is_player()) target->practice_skill(SKILL_DODGE, 2);   // Snakeskin
     return;
   }
 

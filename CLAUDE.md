@@ -741,6 +741,17 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Saved as optional `PRACTICE n v...` after BURIED. Test log has a `skills:` line
   (level (practice/next)). Test commands: `{give:item=n}` (on the ground, yours),
   `{skill:name=n}`, `{fire:label}` (fire turns left beside you).
+- Dodge (2026-12-17): `Player::dodge_roll` = 1-10 + rng(0, Dodge + (Dex-10)/2, max 8), -3
+  overloaded, -3 on a broken leg, nothing extra swimming, 0 asleep (monsters and NPCs still
+  roll a flat 1-10). A melee blow that misses you practises Dodge 2. Against to-hit 0 blows
+  (`{dodgetest:n}`): dodge 0 45% missed, 4 62%, 10 75%. Before, Dodge only softened falls.
+- Botany (2026-12-17): fruit picking +Botany/2 and practice 1; `e` standing on wildflowers,
+  bluebells, heather, tall grass or underbrush with nothing else beside you forages
+  (`forage_spot`/`forage_herbs`, plants.cpp; not winter; once a season per tile in
+  `plants_picked`): 25% + 12%/level (max 90) for 1-2 `wild herbs` (+1 at 3 and 6), practice 2.
+  Recipes (medicine): `herbal remedy` (3 herbs + water, boiling 1, near fire, botany 1:
+  painkill_mild 450) and `herbal poultice` (2 herbs + rag, botany 2: heal 2-9, like bandages).
+  Still no practice for Speech, Throwing or Electronics (only XP via K).
 - Hunger/thirst can kill (`Player::natural_healing`, player.cpp): thirst >= 360 (36 h dry)
   costs 1 torso HP / 30 min, hunger >= 960 (4 days) 1 / hour; torso 0 = "killed by thirst" /
   "starvation" (~3.5 / ~8 days in all). Healing stops at thirst 240 / hunger 480. Verified by

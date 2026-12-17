@@ -4072,6 +4072,9 @@ void Game::interact_adjacent()
   if (!here && harvest_plant(t)) {
     return;
   }
+  if (here && forage_herbs(t)) {             // Snakeskin: herbs underfoot
+    return;
+  }
   std::string ter = map->get_name(t);
   if (!here && is_tree_name(ter)) {
     chop_tree(t);
@@ -4443,6 +4446,7 @@ bool Game::adjacent_fits(Tripoint t, int kind)
       std::string ter = map->get_name(t);
       if (is_tree_name(ter) || fruit_season(ter) >= 0 || is_hearth(ter)) return true;
       if (ter == "grave" || ter == "fresh grave") return true;
+      if (t == player->pos && forage_spot(t)) return true;     // herbs underfoot
       if (t != player->pos && climb_target(t, Point(t.x - player->pos.x, t.y - player->pos.y))) return true;
       if (map->item_count(t) > 0 || map->has_flag(TF_SEALED, t)) return true;
       return map->furniture_at(t) != NULL;

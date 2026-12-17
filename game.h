@@ -838,6 +838,8 @@ public:
   std::map<Point, Adrift_crate, Pointcomp> adrift;   // abs tile -> your lost crate (saved)
   bool plant_picked(Tripoint abs);
   bool harvest_plant(Tripoint local);
+  bool forage_spot(Tripoint local);          // plants.cpp: herbs to be had underfoot
+  bool forage_herbs(Tripoint local);         // e standing on wildflowers, heather, brush...
   std::vector<std::pair<int, int> > story_marks;   // load: quest index -> chapter
   bool gang_friendly_at(Tripoint local);
   int  merchant_owner(Point here);

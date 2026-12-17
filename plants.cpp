@@ -84,7 +84,8 @@ bool Game::harvest_plant(Tripoint local)
     return true;
   }
   std::map<int, std::pair<int, int> > had = carried_snapshot();
-  int n = rng(f->lo, f->hi);
+  int n = rng(f->lo, f->hi) + player->skills.get_level(SKILL_BOTANY) / 2;   // knows where to look
+  player->practice_skill(SKILL_BOTANY, 1);
   for (int i = 0; i < n; i++) {
     Item it(type);
     it.prep_for_generation();
@@ -94,6 +95,46 @@ bool Game::harvest_plant(Tripoint local)
   }
   plants_picked[Point(abs.x, abs.y)] = season_key(time);
   player->use_ap(150);
+  theft_check(had, local);
+  return true;
+}
+
+// Snakeskin: wild herbs grow among flowers, heather and brush - spring to
+// autumn, once a season per patch.  Botany finds more of them, and finds them
+// more often.
+bool Game::forage_spot(Tripoint local)
+{
+  if (!map || time.get_season() == SEASON_WINTER) return false;
+  Tile* t = map->get_tile(local);
+  if (!t || !t->terrain || t->furniture.is_real()) return false;
+  const std::string &n = t->terrain->name;
+  if (n != "wildflowers" && n != "bluebells" && n != "heather" && n != "tall grass" &&
+      n != "underbrush") return false;
+  return !plant_picked(to_absolute(local));
+}
+
+bool Game::forage_herbs(Tripoint local)
+{
+  if (!forage_spot(local)) return false;
+  Item_type* type = ITEM_TYPES.lookup_name("wild herbs");
+  if (!type) return false;
+  int bot = player->skills.get_level(SKILL_BOTANY);
+  Tripoint abs = to_absolute(local);
+  plants_picked[Point(abs.x, abs.y)] = season_key(time);
+  player->use_ap(150);
+  player->practice_skill(SKILL_BOTANY, 2);
+  if (rng(1, 100) > std::min(90, 25 + 12 * bot)) {
+    add_msg("You search the %s but find nothing worth taking.", map->get_name(local).c_str());
+    return true;
+  }
+  std::map<int, std::pair<int, int> > had = carried_snapshot();
+  int n = rng(1, 2) + (bot >= 3 ? 1 : 0) + (bot >= 6 ? 1 : 0);
+  for (int i = 0; i < n; i++) {
+    Item it(type);
+    it.prep_for_generation();
+    if (!player->add_item(it)) map->add_item(it, player->pos);
+  }
+  add_msg("You gather %s.", n == 1 ? "a bunch of wild herbs" : (std::to_string(n) + " bunches of wild herbs").c_str());
   theft_check(had, local);
   return true;
 }

@@ -687,6 +687,23 @@ int Player::hit_roll(int bonus)
   return Entity::hit_roll(bonus - 3 * arms);
 }
 
+// Snakeskin: the Dodge skill and nimbleness get you out of the way of a blow.
+// Everyone else rolls 1-10; you add up to (Dodge + (Dex - 10) / 2), max 8,
+// less when you're overloaded, on a broken leg, swimming or asleep.
+int Player::dodge_roll()
+{
+  int base = rng(1, 10);
+  if (has_activity() && activity.type == PLAYER_ACTIVITY_SLEEP) return 0;
+  int bonus = skills.get_level(SKILL_DODGE) + (stats.dexterity - 10) / 2;
+  if (current_weight() > maximum_weight()) bonus -= 3;
+  if (limb_broken(HP_PART_LEFT_LEG) || limb_broken(HP_PART_RIGHT_LEG)) bonus -= 3;
+  if (GAME.swimming()) bonus = std::min(bonus, 0);
+  bonus = std::max(-4, std::min(8, bonus));
+  if (bonus > 0) base += rng(0, bonus);
+  else base += bonus;
+  return std::max(0, base);
+}
+
 // Wounds mend slowly if you're fed and watered; broken limbs mend slower.
 // Starving or dying of thirst wears the body down instead.
 void Player::natural_healing()

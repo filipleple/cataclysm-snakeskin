@@ -890,6 +890,17 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     draw_emblem_gallery(4, 4, gk > 0 ? gk : 3, gc);
     script_shot("emblems");
   }
+  if (cmd == "dodgetest" && player) {    // {dodgetest:n}: n plain blows (to-hit 0) at you
+    int n = std::max(1, atoi(arg.c_str())), miss = 0, graze = 0;
+    for (int i = 0; i < n; i++) {
+      int hs = rng(1, 10) - player->dodge_roll();
+      if (hs < 0) miss++;
+      else if (hs < player->dodge_roll()) graze++;
+    }
+    script_note("dodgetest: dodge " + std::to_string(player->skills.get_level(SKILL_DODGE)) +
+                " dex " + std::to_string(player->stats.dexterity) + ": missed " +
+                std::to_string(miss * 100 / n) + "%, grazed " + std::to_string(graze * 100 / n) + "%");
+  }
   if (cmd == "digmark" && player) {      // {digmark:dx,dy}: a hole there counts as yours, unfound
     int a1 = 0, a2 = 0;
     sscanf(arg.c_str(), "%d,%d", &a1, &a2);

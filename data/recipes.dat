@@ -732,6 +732,26 @@ recipe: splint
   component: rag 2 | cordage 2 | rope 1
 done
 
+recipe: herbal remedy
+  category: medicine
+  result: herbal remedy 1
+  time: 20
+  skill: botany 1
+  quality: boiling 1
+  near: fire
+  component: wild herbs 3
+  component: water 1
+done
+
+recipe: herbal poultice
+  category: medicine
+  result: herbal poultice 1
+  time: 10
+  skill: botany 2
+  component: wild herbs 2
+  component: rag 1
+done
+
 recipe: first aid kit
   category: medicine
   result: first aid kit 1

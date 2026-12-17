@@ -3169,6 +3169,31 @@ tool
 done
 
 tool
+  name: herbal poultice
+  description:
+    Crushed yarrow and comfrey bound up in a strip of cloth.  Slower than a
+    proper bandage, but it closes a wound.
+  done
+  glyph: : green black
+  weight: 2
+  volume: 3
+  def_charges: 1
+  max_charges: 1
+
+  applied:
+    destroy
+    ap_cost: 300
+    special: heal
+      min: 2
+      max: 9
+      skill: first_aid
+      skill_min:  0
+      skill_max: 10
+    done
+  done
+done
+
+tool
   name: bandages
   description:
     A roll of bandages, soaked in a nanotech healing compound.  Able to heal
@@ -5202,6 +5227,38 @@ food
   food:   8
   water:   5
   flags: plural
+done
+
+food
+  name: wild herbs
+  description:
+    A bunch of wild herbs - yarrow, mint, feverfew and whatever else grows
+    among the flowers.  Bitter raw; better boiled or bound into a wound.
+  done
+  glyph: % ltgreen black
+  weight:  1
+  volume:  2
+  food:   1
+  water:   1
+  flags: plural
+done
+
+food
+  name: herbal remedy
+  description:
+    A bitter draught of boiled willow bark and feverfew.  It takes the edge
+    off pain.
+  done
+  glyph: ! green black
+  weight: 1
+  volume: 2
+  charges: 4
+  verb: take
+  effect:
+    type: painkill_mild
+    duration: 450
+  done
+  flags: constant_volume_weight
 done
 
 food

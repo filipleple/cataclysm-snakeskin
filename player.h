@@ -98,6 +98,7 @@ public:
   bool limb_broken(HP_part part);
   virtual int get_speed();
   virtual int hit_roll(int bonus);
+  virtual int dodge_roll();        // Snakeskin: Dodge and Dexterity count
   void natural_healing();
   void mend_limbs();          // Snakeskin: broken bones, splints     // call once a game minute
 
