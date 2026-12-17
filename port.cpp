@@ -446,6 +446,7 @@ void Game::port_menu(int s)
       if (boat.hull < boat.hull_max) keys2 += "   r: repair ($" +
                                               num(repair_cost) + "/pt)";
       keys2 += "   s: smith";
+      if (!photos.empty()) keys2 += "   p: photos";
       bool owes = false;
       for (int i = 0; i < contracts.size(); i++) {
         owes = owes || (contracts[i].lost > 0 &&
@@ -480,6 +481,10 @@ void Game::port_menu(int s)
     }
     if (ch == 's') {
       smith_menu(s);
+      continue;
+    }
+    if (ch == 'p' && !photos.empty()) {
+      sell_photos(s);
       continue;
     }
 

@@ -281,7 +281,8 @@ struct Photo
   std::vector<unsigned char> ch;     // printable ASCII, or 1-6: drawn patterns
   std::vector<unsigned int> rgb;     // 0xRRGGBB per cell
   std::vector<unsigned int> bg;      // background per cell (the sky's tint)
-  Photo() : number(0), w(0), h(0), flash(false) {}
+  int wx, wy;                        // world tile it was taken on (-1: before that was kept)
+  Photo() : number(0), w(0), h(0), flash(false), wx(-1), wy(-1) {}
 };
 std::string photo_save_line(const Photo &ph);
 bool photo_load_line(std::istream &in, Photo &ph);
@@ -595,6 +596,10 @@ public:
   void name_item();                          // a with a permanent marker
 // camera.cpp
   std::vector<Photo> photos;                 // on your camera (saved: PHOTOS)
+  std::set<std::pair<int, int> > photos_sold; // (settlement, place) prints bought (SOLDPHOTOS)
+  int photo_price(int s, const Photo &ph, std::string &why);   // camera.cpp: 0 = won't buy
+  void sell_photos(int s);                    // harbor menu p
+  bool role_is(const char* name);             // starts.cpp: your starting role
   int next_photo;                            // number the next one gets
   int face_dx, face_dy;                      // the way you last moved: the camera looks there
   Photo render_photo();

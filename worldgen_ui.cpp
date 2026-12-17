@@ -8,6 +8,9 @@
 #include "rng.h"
 #include "skill.h"
 #include "files.h"
+#include "item.h"
+#include "item_type.h"
+#include "globals.h"
 #include <sstream>
 #include <cstring>
 #include <map>
@@ -1122,7 +1125,19 @@ std::string kit_list(const Start_role &r)
   std::string s;
   for (int k = 0; k < 6 && r.items[k]; k++) {
     if (!s.empty()) s += ", ";
-    s += r.items[k];
+    std::string n = r.items[k];
+    if (!n.empty() && n[0] == '^') n = n.substr(1);     // carried, not worn
+// Snakeskin: rounds that come in bundles show how many you get ("2 wood arrow" = 20)
+    size_t sp = n.find(' ');
+    int cnt = (sp != std::string::npos && sp > 0 && isdigit((unsigned char)n[0]) &&
+               n.find('.') > sp) ? atoi(n.c_str()) : 0;
+    Item_type* t = cnt ? ITEM_TYPES.lookup_name(n.substr(sp + 1)) : NULL;
+    if (t && t->get_class() == ITEM_CLASS_AMMO) {
+      Item it(t);
+      it.prep_for_generation();
+      if (it.charges > 1) n = num(cnt * it.charges) + " " + t->get_name() + "s";
+    }
+    s += n;
   }
   return s.empty() ? "nothing extra" : s;
 }
@@ -1190,7 +1205,8 @@ bool role_screen(Worldmap* world, int s)
       put(w, x + 19, y++, scol[se], W - 19, sword[se]);
     }
     put(w, x, SCREEN_Y - 1, c_dkgray, W,
-        "a-c, j/k: role   n: name   s: sex   w: season   Enter: start   Esc: back");
+        std::string("a-") + char('a' + count - 1) +
+        ", j/k: role   n: name   s: sex   w: season   Enter: start   Esc: back");
     w.refresh();
     if (!castaway) {                    // Snakeskin: your faction's emblem
       int fw, fh;

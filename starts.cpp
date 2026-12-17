@@ -24,6 +24,18 @@ const Start_role ROLES_SETTLERS[] = {
   { "Carpenter", "Walls, roofs and hulls.",
     11, 10, 9, 10, { SKILL_CONSTRUCTION, SKILL_MECHANICS, NOSK, NOSK }, { 3, 1, 0, 0 },
     { "hammer", "nails", "4 wood plank", NULL }, 0 },
+  { "Miner", "Knows which seams pay and which roofs hold.",
+    12, 9, 10, 9, { SKILL_CONSTRUCTION, SKILL_SURVIVAL, SKILL_BASH, NOSK }, { 2, 1, 1, 0 },
+    { "pickaxe", "flashlight", "batteries", NULL }, 0 },
+  { "Smith", "Keeps the tools sharp and the hinges hung.",
+    12, 10, 9, 10, { SKILL_MECHANICS, SKILL_BASH, NOSK, NOSK }, { 3, 1, 0, 0 },
+    { "hammer", "tongs", "2 steel bar", NULL }, 0 },
+  { "Trapper", "Eats what the island offers.",
+    10, 11, 11, 9, { SKILL_BOWS, SKILL_SURVIVAL, SKILL_COOKING, NOSK }, { 2, 2, 1, 0 },
+    { "short bow", "2 wood arrow", "hunting knife", NULL }, 0 },
+  { "Cook", "Makes a meal out of anything.",
+    10, 10, 10, 10, { SKILL_COOKING, SKILL_SURVIVAL, SKILL_BARTER, NOSK }, { 3, 1, 1, 0 },
+    { "cooking pot", "frying pan", "lighter", "4 beef jerky", NULL }, 0 },
 };
 const Start_role ROLES_MILITARY[] = {
   { "Rifleman", "Drilled, armed and used to orders.",
@@ -35,6 +47,12 @@ const Start_role ROLES_MILITARY[] = {
   { "Engineer", "Keeps the boats and the walls standing.",
     10, 10, 9, 11, { SKILL_MECHANICS, SKILL_CONSTRUCTION, SKILL_RIFLES, NOSK }, { 3, 2, 1, 0 },
     { "wrench", "hammer", NULL }, 0 },
+  { "Smith", "Keeps the tools sharp and the hinges hung.",
+    12, 10, 9, 10, { SKILL_MECHANICS, SKILL_BASH, NOSK, NOSK }, { 3, 1, 0, 0 },
+    { "hammer", "tongs", "2 steel bar", NULL }, 0 },
+  { "Sapper", "Digs where the enemy isn't looking.",
+    12, 10, 10, 9, { SKILL_CONSTRUCTION, SKILL_SURVIVAL, SKILL_RIFLES, NOSK }, { 2, 1, 1, 0 },
+    { "shovel", "rope", "flashlight", NULL }, 0 },
 };
 const Start_role ROLES_FAITH[] = {
   { "Preacher", "A voice people listen to.",
@@ -46,6 +64,12 @@ const Start_role ROLES_FAITH[] = {
   { "Caretaker", "Tends the sick and feeds the hungry.",
     10, 10, 10, 10, { SKILL_FIRST_AID, SKILL_COOKING, SKILL_SPEECH, NOSK }, { 2, 2, 1, 0 },
     { "4 bandages", NULL }, 0 },
+  { "Photographer", "Has pictures of places most people only hear about.",
+    9, 10, 12, 10, { SKILL_SPEECH, SKILL_BARTER, SKILL_DODGE, NOSK }, { 2, 1, 1, 0 },
+    { "camera", "flashlight", NULL }, 20 },
+  { "Tailor", "Nobody freezes on their watch.",
+    9, 11, 10, 11, { SKILL_SURVIVAL, SKILL_BARTER, NOSK, NOSK }, { 2, 1, 0, 0 },
+    { "sewing kit", "6 rag", "wool blanket", NULL }, 0 },
 };
 const Start_role ROLES_TRADERS[] = {
   { "Merchant", "Knows what everything's worth.",
@@ -57,6 +81,15 @@ const Start_role ROLES_TRADERS[] = {
   { "Salvager", "Strips wrecks for anything that sells.",
     11, 11, 10, 9, { SKILL_MECHANICS, SKILL_MELEE, SKILL_BARTER, NOSK }, { 2, 1, 1, 0 },
     { "crowbar", NULL }, 20 },
+  { "Photographer", "Has pictures of places most people only hear about.",
+    9, 10, 12, 10, { SKILL_SPEECH, SKILL_BARTER, SKILL_DODGE, NOSK }, { 2, 1, 1, 0 },
+    { "camera", "flashlight", NULL }, 20 },
+  { "Tailor", "Nobody freezes on their watch.",
+    9, 11, 10, 11, { SKILL_SURVIVAL, SKILL_BARTER, NOSK, NOSK }, { 2, 1, 0, 0 },
+    { "sewing kit", "6 rag", "wool blanket", NULL }, 0 },
+  { "Diver", "Goes down where the wrecks are.",
+    10, 11, 10, 9, { SKILL_SURVIVAL, SKILL_DRIVING, SKILL_DODGE, NOSK }, { 2, 1, 1, 0 },
+    { "^wetsuit", "rope", NULL }, 0 },
 };
 const Start_role ROLES_NOMADS[] = {
   { "Helmsman", "Has steered through worse.",
@@ -68,6 +101,15 @@ const Start_role ROLES_NOMADS[] = {
   { "Net-caster", "Feeds the flotilla.",
     11, 10, 10, 9, { SKILL_SURVIVAL, SKILL_COOKING, SKILL_DRIVING, NOSK }, { 2, 2, 1, 0 },
     { "fishing net", NULL }, 0 },
+  { "Miner", "Knows which seams pay and which roofs hold.",
+    12, 9, 10, 9, { SKILL_CONSTRUCTION, SKILL_SURVIVAL, SKILL_BASH, NOSK }, { 2, 1, 1, 0 },
+    { "pickaxe", "flashlight", "batteries", NULL }, 0 },
+  { "Trapper", "Eats what the island offers.",
+    10, 11, 11, 9, { SKILL_BOWS, SKILL_SURVIVAL, SKILL_COOKING, NOSK }, { 2, 2, 1, 0 },
+    { "short bow", "2 wood arrow", "hunting knife", NULL }, 0 },
+  { "Diver", "Goes down where the wrecks are.",
+    10, 11, 10, 9, { SKILL_SURVIVAL, SKILL_DRIVING, SKILL_DODGE, NOSK }, { 2, 1, 1, 0 },
+    { "^wetsuit", "rope", NULL }, 0 },
 };
 const Start_role ROLES_MEDICS[] = {
   { "Doctor", "Trained before the Fall.",
@@ -79,6 +121,9 @@ const Start_role ROLES_MEDICS[] = {
   { "Herbalist", "Makes do with what grows.",
     9, 10, 11, 11, { SKILL_BOTANY, SKILL_FIRST_AID, SKILL_COOKING, NOSK }, { 3, 2, 1, 0 },
     { "aspirin", "4 bandages", NULL }, 0 },
+  { "Cook", "Makes a meal out of anything.",
+    10, 10, 10, 10, { SKILL_COOKING, SKILL_SURVIVAL, SKILL_BARTER, NOSK }, { 3, 1, 1, 0 },
+    { "cooking pot", "frying pan", "lighter", "4 beef jerky", NULL }, 0 },
 };
 const Start_role ROLES_BANDITS[] = {
   { "Gunman", "Shoots first.",
@@ -90,6 +135,12 @@ const Start_role ROLES_BANDITS[] = {
   { "Smuggler", "Knows every fence and back channel.",
     9, 10, 11, 11, { SKILL_DRIVING, SKILL_BARTER, SKILL_SPEECH, NOSK }, { 2, 2, 1, 0 },
     { NULL }, 40 },
+  { "Burglar", "Every lock is a question.",
+    9, 12, 11, 9, { SKILL_MECHANICS, SKILL_DODGE, SKILL_CUT, NOSK }, { 2, 1, 1, 0 },
+    { "lock pick", "screwdriver", "pocket knife", NULL }, 10 },
+  { "Grave robber", "The dead don't need it.",
+    11, 10, 10, 9, { SKILL_CONSTRUCTION, SKILL_SURVIVAL, SKILL_BASH, NOSK }, { 1, 1, 1, 0 },
+    { "shovel", "crowbar", NULL }, 0 },
 };
 // Castaways (a ruined island): every one can cut (a knife or the hatchet) and
 // knows enough survival to twist rope; the wreck on the beach does the rest
@@ -110,17 +161,18 @@ const Start_role ROLES_CASTAWAY[] = {
 
 const Start_role* start_roles(int faction_type, int &count)
 {
-  count = 3;
-  if (faction_type < 0) return ROLES_CASTAWAY;
+#define ROLES(a) { count = sizeof(a) / sizeof(a[0]); return a; }
+  if (faction_type < 0) ROLES(ROLES_CASTAWAY);
   switch (faction_type) {
-    case FACTION_MILITARY: return ROLES_MILITARY;
-    case FACTION_FAITH:    return ROLES_FAITH;
-    case FACTION_TRADERS:  return ROLES_TRADERS;
-    case FACTION_NOMADS:   return ROLES_NOMADS;
-    case FACTION_MEDICS:   return ROLES_MEDICS;
-    case FACTION_BANDITS:  return ROLES_BANDITS;
-    default:               return ROLES_SETTLERS;
+    case FACTION_MILITARY: ROLES(ROLES_MILITARY);
+    case FACTION_FAITH:    ROLES(ROLES_FAITH);
+    case FACTION_TRADERS:  ROLES(ROLES_TRADERS);
+    case FACTION_NOMADS:   ROLES(ROLES_NOMADS);
+    case FACTION_MEDICS:   ROLES(ROLES_MEDICS);
+    case FACTION_BANDITS:  ROLES(ROLES_BANDITS);
+    default:               ROLES(ROLES_SETTLERS);
   }
+#undef ROLES
 }
 
 namespace {
@@ -306,6 +358,8 @@ void Player::apply_role(const Start_role &r)
   }
   for (int k = 0; k < 6 && r.items[k]; k++) {
     std::string n = r.items[k];
+    bool packed = (!n.empty() && n[0] == '^');      // clothing carried, not worn
+    if (packed) n = n.substr(1);
     int count = 1;
     size_t sp = n.find(' ');
     bool counted = (sp != std::string::npos && sp > 0);
@@ -321,7 +375,7 @@ void Player::apply_role(const Start_role &r)
     for (int c = 0; c < count; c++) {
       Item it(t);
       it.prep_for_generation();
-      if (it.get_item_class() == ITEM_CLASS_CLOTHING) items_worn.push_back(it);
+      if (it.get_item_class() == ITEM_CLASS_CLOTHING && !packed) items_worn.push_back(it);
       else inventory.push_back(it);
     }
   }
@@ -480,4 +534,12 @@ void Game::castaway_wreck()
       map->add_item(it, p);
     }
   }
+}
+
+// Snakeskin: the role you started as
+bool Game::role_is(const char* name)
+{
+  int n = 0;
+  const Start_role* roles = start_roles(home_kind(), n);
+  return home_role >= 0 && home_role < n && std::string(roles[home_role].name) == name;
 }

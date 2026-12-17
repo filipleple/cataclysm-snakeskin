@@ -16,7 +16,8 @@ std::string save_str(const std::string &s);
 std::string load_str(std::istream &in);
 
 namespace {
-const int BREATH_MAX = 80;      // turns of hard swimming in calm water, unladen
+// turns of hard swimming in calm water, unladen (a diver lasts half as long again)
+#define BREATH_MAX (GAME.role_is("Diver") ? 120 : 80)
 const char* NEW_NAMES[] = { "Kittiwake", "Second Chance", "Tern", "Driftwood", "Salt Wife",
                             "Lucky Ann", "Fulmar", "Black Dog", "Whelk", "Marigold" };
 }

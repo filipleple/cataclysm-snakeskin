@@ -242,7 +242,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 | `port.cpp` | Harbor menu `P` (job board, deliver, sell, market/outfitter/shipyard/charts/clinic), contracts `J`, standing, chart reveal (`reveal_chart`, `reveal_island`), chart shop (`buy_charts`, `buy_island_chart`), `clinic`, `check_contracts` |
 | `port_gen.cpp` | Local harbor layouts (`randomize_port`), piers that run into the neighbouring sea submap (`pier_plan` hashed from the harbor's world tile + side; `extend_piers` builds the sea part; `SUBMAP_GEN_MAP/POS` globals set in `Submap::generate`), walled settlements (`wall_settlement`), guard posts |
 | `port_gen.cpp` (villages) | `Submap::randomize_village`: every village block laid out by hand in its faction's style (see 6.21) |
-| `starts.cpp/.h` | Start picker rules: `start_difficulty` (kind base + location reasons), `start_blurb`, roles table (`start_roles`, 3 per kind: stats/skills/kit/cash), `Player::apply_role`, `Game::faction_start` (money, standing, boats, known harbors), `START_CHOICE` |
+| `starts.cpp/.h` | Start picker rules: `start_difficulty` (kind base + location reasons), `start_blurb`, roles table (`start_roles`, 4-7 per kind: stats/skills/kit/cash), `Player::apply_role`, `Game::faction_start` (money, standing, boats, known harbors), `START_CHOICE` |
 | `bandits.cpp` | `gang_friendly_at`, merchant luggers (`spawn_merchant`, `merchant_tick`, `rob_merchant`, `merchant_sunk`), `demand_tribute` |
 | `burial.cpp` | Churchyard burials (`burials_tick`, `burial_turn`, `burial_plot`), headstones and grave robbing (`grave_interact`, `finish_dig_grave`) |
 | `live_world.cpp` | History in play: `season_tick`, `world_turn`, `world_changed` (map, people, voided work) |
@@ -464,7 +464,7 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
 - Worldgen final screen Enter -> `start_picker` (worldgen_ui.cpp): every living settlement, easiest first,
   with `start_difficulty` word (Easy..Brutal) and reasons; moving the cursor calls
   `Worldmap::preview_start` (danger + roughness only) so the map shows the rings round that choice.
-  Enter -> `role_screen` (a-c role, n name, s sex, w season: summer Easy / spring Normal / autumn
+  Enter -> `role_screen` (a-g role, n name, s sex, w season: summer Easy / spring Normal / autumn
   Hard / winter Brutal; `START_CHOICE.season`, the game clock starts in it) ->
   `Worldmap::set_start(s)`: `start_island`, then
   compute_danger, apply_history, monsters, people, landmarks (old ones' ground restored from
@@ -479,6 +479,22 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   -10 (at war -30). Nomads and bandits start with the Gull. Known harbors: own within 60, traders own +
   allies, nomads all within 50, bandits lairs within 70.
 - `home_settlement/home_faction/home_role` (save tag `HOME`), `home_kind()`.
+- Roles (2026-12-17): 4-7 per kind, counted by `sizeof` in `start_roles` (new ones appended, so
+  saved `home_role` indices hold). Added: Miner (settlers, nomads: pickaxe, flashlight),
+  Photographer (faith, traders: camera, $20, Speech 2), Smith (settlers, military: hammer, tongs,
+  2 steel bars, Mechanics 3), Sapper (military: shovel, rope, flashlight), Burglar (bandits: lock
+  pick, screwdriver, pocket knife), Trapper (settlers, nomads: short bow, 20 arrows), Cook
+  (settlers, medics: pot, pan, lighter, jerky), Tailor (faith, traders: sewing kit, rags, wool
+  blanket), Grave robber (bandits: shovel, crowbar), Diver (traders, nomads: wetsuit carried -
+  a kit name starting `^` goes in the pack, not worn - and breath 120 not 80: swim.cpp
+  `BREATH_MAX` via `Game::role_is`). The role screen's key hint follows the count; `kit_list`
+  shows bundled ammo as rounds ("20 wood arrows").
+- Selling photos (camera.cpp `photo_price`/`sell_photos`, harbor menu `p` when you have any,
+  any role): a print of a place 12+ lg from that harbor, $6 + d/4 (d capped 120), x2 for a
+  landmark tile or the mainland, +5% per Speech; once per harbor per 3x3 block of leagues
+  (`photos_sold`, optional save block `SOLDPHOTOS` after PHOTOS). The photo stays yours.
+  `Photo::wx/wy` = world tile taken on (photo save line ends `L wx wy`; older photos -1 =
+  "nobody can say where it is"). Seed 4: Quarantine photo sold at Rustgate for $28.
 
 ### 6.11 Bandit play (bandits.cpp)
 - Genus `bandits` friendly to the player iff home kind is bandits and standing with the gang at that

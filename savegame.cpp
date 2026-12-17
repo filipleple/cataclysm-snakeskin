@@ -553,6 +553,13 @@ bool Game::save_game()
     out << "PHOTOS " << next_photo << " " << photos.size() << "\n";
     for (int i = 0; i < photos.size(); i++) out << photo_save_line(photos[i]) << "\n";
   }
+  if (!photos_sold.empty()) {                            // optional: prints harbors bought
+    out << "SOLDPHOTOS " << photos_sold.size();
+    for (std::set<std::pair<int, int> >::iterator it = photos_sold.begin(); it != photos_sold.end(); it++) {
+      out << " " << it->first << " " << it->second;
+    }
+    out << "\n";
+  }
   if (!dig_marks.empty()) {                              // optional: holes not yet found
     out << "DIGMARKS " << dig_marks.size();
     for (std::map<Point, int, Pointcomp>::iterator it = dig_marks.begin(); it != dig_marks.end(); it++) {
@@ -1167,6 +1174,18 @@ bool Game::load_game(std::string world_name)
     }
   }
   in >> std::ws;
+  photos_sold.clear();
+  if (in.peek() == 'S') {                    // optional: SOLDPHOTOS
+    std::string pt;
+    int n = 0;
+    in >> pt >> n;
+    for (int i = 0; i < n; i++) {
+      int a, b;
+      in >> a >> b;
+      photos_sold.insert(std::make_pair(a, b));
+    }
+    in >> std::ws;
+  }
   dig_marks.clear();
   if (in.peek() == 'D') {                    // optional: DIGMARKS
     std::string dt;

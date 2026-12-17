@@ -1553,6 +1553,11 @@ bool Game::take_photo(bool ask)
   ph.number = next_photo;
   ph.when = time.get_text();
   ph.name = photo_place_name();
+  {
+    Point wt = player_world_tile();
+    ph.wx = wt.x;
+    ph.wy = wt.y;
+  }
   player->use_ap(100);
   if (ph.flash) wake_sleepers(player->pos, 6);
   if (!ask) {
@@ -1662,6 +1667,7 @@ std::string photo_save_line(const Photo &ph)
   for (int i = 0; i < runs.size(); i++) {
     o << " " << runs[i].first << " " << std::hex << runs[i].second << std::dec;
   }
+  if (ph.wx >= 0) o << " L " << ph.wx << " " << ph.wy;     // optional: where
   return o.str();
 }
 
@@ -1703,5 +1709,83 @@ bool photo_load_line(std::istream &in, Photo &ph)
     for (int k = 0; k < cnt && ph.bg.size() < n; k++) ph.bg.push_back(col);
   }
   while (ph.bg.size() < n) ph.bg.push_back(BG);
+  while (in.peek() == ' ') in.get();
+  if (in.peek() == 'L') {                     // optional: where it was taken
+    std::string lt;
+    in >> lt >> ph.wx >> ph.wy;
+  }
   return !in.fail();
+}
+
+// Snakeskin: a harbor buys a print of a place its people have never seen - far
+// off, and not one they've bought a picture of already (a 3x3 block of leagues)
+int Game::photo_price(int s, const Photo &ph, std::string &why)
+{
+  why = "";
+  if (!worldmap || s < 0 || s >= worldmap->history.settlements.size()) return 0;
+  if (ph.wx < 0) {
+    why = "nobody can say where it is";
+    return 0;
+  }
+  Point at = worldmap->history.settlements[s].pos;
+  int d = rl_dist(at, Point(ph.wx, ph.wy));
+  if (d < 12) {
+    why = "they know that place";
+    return 0;
+  }
+  int place = (ph.wx / 3) * 1000 + ph.wy / 3;
+  if (photos_sold.count(std::make_pair(s, place))) {
+    why = "they've bought a picture of there";
+    return 0;
+  }
+  int price = 6 + std::min(d, 120) / 4;
+  bool far_kind = worldmap->landmark_at(ph.wx, ph.wy) >= 0 ||
+                  worldmap->get_island_id(ph.wx, ph.wy) == 1;    // ruins and the mainland
+  if (far_kind) price *= 2;
+  price = price * (100 + 5 * player->skills.get_level(SKILL_SPEECH)) / 100;
+  return price;
+}
+
+void Game::sell_photos(int s)
+{
+  if (photos.empty() || !worldmap) return;
+  int top = 0;
+  while (true) {
+    Window w(0, 0, TERM_COLS, TERM_ROWS);
+    w.clear();
+    int W = TERM_COLS - 4;
+    w.putstr_n(2, 1, c_ltblue, c_black, W, "PHOTOGRAPHS - %s",
+               worldmap->history.settlements[s].name.c_str());
+    w.putstr_n(2, 2, c_ltgray, c_black, W, "They pay for pictures of places they've never seen.");
+    int rows = TERM_ROWS - 7;
+    for (int i = 0; i < rows && top + i < photos.size(); i++) {
+      const Photo &ph = photos[top + i];
+      std::string why;
+      int pr = photo_price(s, ph, why);
+      std::string line = std::string(1, 'a' + i) + ") #" + std::to_string(ph.number) + " " + ph.name;
+      w.putstr_n(2, 4 + i, pr ? c_white : c_dkgray, c_black, 46, "%s", line.c_str());
+      if (pr) w.putstr_n(50, 4 + i, c_ltgreen, c_black, 20, "$%d", pr);
+      else w.putstr_n(50, 4 + i, c_dkgray, c_black, W - 48, "%s", why.c_str());
+    }
+    w.putstr_n(2, TERM_ROWS - 2, c_dkgray, c_black, W, "a-%c: look and sell   < >: page   Esc: done",
+               'a' + std::min(rows, (int)photos.size() - top) - 1);
+    w.refresh();
+    long ch = input();
+    if (ch == KEY_ESC || ch == 'q') return;
+    if (ch == '>' && top + rows < photos.size()) top += rows;
+    if (ch == '<') top = std::max(0, top - rows);
+    int i = ch - 'a';
+    if (i < 0 || i >= rows || top + i >= photos.size()) continue;
+    Photo &ph = photos[top + i];
+    std::string why;
+    int pr = photo_price(s, ph, why);
+    if (!pr) continue;
+    draw_photo(ph, "y: sell a print for $" + std::to_string(pr) + "   Esc: keep it");
+    long k = input();
+    if (k != 'y' && k != 'Y') continue;
+    cash += pr;
+    photos_sold.insert(std::make_pair(s, (ph.wx / 3) * 1000 + ph.wy / 3));
+    player->practice_skill(SKILL_BARTER, 1 + pr / 40);
+    add_msg("You sell a print of %s for $%d.", ph.name.c_str(), pr);
+  }
 }
