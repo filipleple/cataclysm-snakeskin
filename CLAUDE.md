@@ -930,7 +930,8 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   you on a NULL tile). Stale world tiles regenerate z >= 0 only (basements survive a town
   falling). Light: `Game::ambient_light()` = 1 below ground (only your lamp/fire beyond
   that; no weather cap), used by `get_light_level` and the fire-light check; the tiles view
-  tints the underground as night and skips the weather pass. Tile memory keys add z * 1e9
+  gives the underground a dim, warm lamplight tint (`daylight_tint(..., under)`, ~55%; the night
+  tint it had turned brown earth grey-blue) and skips the weather pass. Tile memory keys add z * 1e9
   (z 0 keys unchanged, so old saves load). Compact sectors: a submap whose tiles all share
   one bare terrain and hp (`Submap::uniform`) saves as `Fill: hp name` - open air above and
   untouched earth below are one line each (sector folders ~45 MB -> ~10.5 MB with two more
@@ -1044,6 +1045,12 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   stairs; beds and a table over homes, a loft of crates over a storeroom (2+ crates below).
   Windstead (343): 6 upper rooms. Upstairs, open air shows the level below faded (tiles.cpp
   pass 1, `below_cell`: 3/4 to grey, 62% bright; remembered 40%).
+- Hand-drawn ground (tiles.cpp, the tileset has no soil sprite - `packed earth` was `t_rock`
+  and read as stone blocks): `draw_earth` (brown mottle, pebbles and clods from world-position
+  noise via `TILE_AT`, so it runs on across tiles; a dark rim and lighter lip on any face toward
+  something not in `connect_group` 4 = earth/stone/roots, i.e. a dug face), `buried stone` =
+  `draw_earth+draw_boulder`, `draw_roots` (earth with pale strands crossing at offsets set by
+  the tile's row/column, so neighbours join; outlines drawn first, cores over them).
 - Test commands: `{raidplan:r}` (a stocked crate behind a locked door with dry, plain earth
   2 and 3 squares north of it; stands you 2 north), `{tile:dx,dy,dz}` (terrain there),
   `{build:job name,dx,dy}` starts a construction as the menu does (logs why
