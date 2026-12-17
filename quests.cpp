@@ -508,6 +508,28 @@ void Game::talk_to_islander(Entity* ent)
     ship_talk(ent);
     return;
   }
+  if (ent->is_monster() && static_cast<Monster*>(ent)->type &&
+      static_cast<Monster*>(ent)->type->name == "miner") {   // Snakeskin: the deep camps
+    static const char* LINES[] = {
+      "\"The seams run thin and red down here. Follow the rust and you'll find iron.\"",
+      "\"Keep a light on. The rats come at the dark.\"",
+      "\"There were more of us. Some went up and didn't come back. Some went deeper.\"",
+      "\"The old workings go on for leagues. Timber's rotten in places - mind your head.\"",
+      "\"The dead fall in through the shafts and crawl. Slow, but they don't stop.\"",
+      "\"Spiders the size of dogs, past the pools. Don't go alone.\"",
+      "\"Nobody taxes you down here. Nobody comes at all.\"",
+      "\"Coal burns hotter than wood, and there's more of it than anyone could dig.\""
+    };
+    std::string who = capitalize(ent->get_name_to_player());
+    std::string pname = known_name(ent);
+    if (!pname.empty()) who = pname + ", " + ent->get_name_to_player();
+    while (true) {
+      long ch = popup_getkey("%s.\n\n  a) What's down here?\n  any other key: goodbye", who.c_str());
+      if (ch != 'a') break;
+      popup("%s", LINES[rng(0, 7)]);
+    }
+    return;
+  }
   History &h = worldmap->history;
   int s = settlement_at(ent->pos);
   std::string who = ent->get_name_to_player();

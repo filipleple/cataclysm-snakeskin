@@ -481,3 +481,14 @@ item: fruit pie = porkpie
 item: hot tea = tea
 item: hot coffee = coffee
 item: splint = arm_splint
+
+# Snakeskin: underground dressing
+terrain: root-bound earth = t_root_wall
+terrain: buried stone = t_rock_wall
+terrain: stalagmite = t_rock_floor+t_little_column
+terrain: rock column = t_rock_floor+t_column
+terrain: cave pool = t_rock_floor+t_water_pool
+terrain: fungus patch = t_rock_floor+f_fungal_clump
+terrain: timber prop = t_rock_floor+t_support_l
+monster: miner = npc_male
+terrain: hole in the floor = t_floor+t_hole

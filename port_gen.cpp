@@ -29,6 +29,8 @@ struct Port_ctx
   Terrain *dirt, *grass, *sand, *deep, *shallow, *wall, *floor, *door,
           *window, *pier, *counter, *path, *bed, *deep_fresh, *shallow_fresh;
   Furniture_type *board, *crate, *tall_crate, *chair, *table;
+  Terrain* stairs = NULL;   // Snakeskin: some buildings get a floor above
+  int upper_pct = 0;        // ...this often, by the size of the town
 };
 
 bool inb(int x, int y)
@@ -98,6 +100,33 @@ Point building(Port_ctx &c, int x0, int y0, int w, int h, int fx, int fy,
     }
   }
   return door;
+}
+
+// Snakeskin: how often a building has an upper floor - none in a hamlet,
+// most of them in a big town
+int upper_chance(int pop)
+{
+  if (pop < 120) return 0;
+  return std::min(65, 8 + (pop - 120) / 7);
+}
+
+// Snakeskin: stairs in an inside corner (clear floor, away from the door);
+// Submap::generate_upper_floors builds the room above from them
+void maybe_upstairs(Port_ctx &c, int x0, int y0, int w, int h, Point door)
+{
+  if (!c.stairs || w < 4 || h < 4 || rng(1, 100) > c.upper_pct) return;
+  Point corner[4] = { Point(x0 + 1, y0 + 1), Point(x0 + w - 2, y0 + 1),
+                      Point(x0 + 1, y0 + h - 2), Point(x0 + w - 2, y0 + h - 2) };
+  int start = rng(0, 3);
+  for (int k = 0; k < 4; k++) {
+    Point p = corner[(start + k) % 4];
+    if (!inb(p.x, p.y) || abs(p.x - door.x) + abs(p.y - door.y) <= 1) continue;
+    Tile &t = c.sm->tiles[p.x][p.y];
+    if (t.terrain != c.floor || t.furniture.is_real()) continue;
+    t.items.clear();
+    set_ter(c, p.x, p.y, c.stairs);
+    return;
+  }
 }
 
 // Try to place a w x h building somewhere free, near (nx, ny) if possible
@@ -686,6 +715,8 @@ void Submap::randomize_port(World_terrain* terrain[5])
       }
     }
   }
+  c.stairs = TERRAIN.lookup_name("stairs up");
+  c.upper_pct = upper_chance(pop);
 // 3. The harbor office, near the first pier, with the job board inside
   int bx = -1, by = -1;
   int ow = rng(7, 10), oh = rng(5, 7);
@@ -710,6 +741,12 @@ void Submap::randomize_port(World_terrain* terrain[5])
     }
     if (c.chair) put_furn(c, bx + 1, (jy == by + 1) ? by + oh - 2 : by + 1, c.chair);
     lay_path(c, office_door, root);
+    if (pop >= 250) {                     // the harbormaster lives above
+      int keep = c.upper_pct;
+      c.upper_pct = 100;
+      maybe_upstairs(c, bx, by, ow, oh, office_door);
+      c.upper_pct = keep;
+    }
   } else {
     put_furn(c, root.x, root.y, c.board);    // no room: a board by the pier
   }
@@ -756,6 +793,7 @@ void Submap::randomize_port(World_terrain* terrain[5])
     }
     lay_path(c, door, office_door);
     if (storeroom) lock_door(c, door);
+    if (kind != 2) maybe_upstairs(c, x, y, w, h, door);   // not sheds
   }
 // A path from each gate to the office
   gate_keep(false);
@@ -1101,6 +1139,7 @@ void Submap::randomize_village(World_terrain* terrain[5])
           *stone_wall = TERRAIN.lookup_name("stone wall"),
           *flagstone = TERRAIN.lookup_name("flagstone floor");
   Furniture_type* bench = FURNITURE_TYPES.lookup_name("bench");
+  c.stairs = TERRAIN.lookup_name("stairs up");
   if (!c.dirt || !c.grass || !c.wall || !c.floor || !c.door || !c.path) return;
 // Whose village is this?
   int type = FACTION_SETTLERS;
@@ -1111,6 +1150,7 @@ void Submap::randomize_village(World_terrain* terrain[5])
     if (s >= 0 && s < h.settlements.size()) {
       int f = h.settlements[s].faction;
       type = h.factions[f].type;
+      c.upper_pct = upper_chance(h.settlements[s].population);
       seed = (unsigned)f * 7919u + (unsigned)h.fall_year * 104729u + 17u;
       for (int i = 0; i < h.factions[f].name.size(); i++) seed = seed * 31u + h.factions[f].name[i];
     }
@@ -1328,6 +1368,9 @@ void Submap::randomize_village(World_terrain* terrain[5])
       n++;
     }
     if (v.lanes) lay_path(c, door, face);
+    if (kind != H_HUT && kind != H_SHED && kind != H_CHAPEL) {
+      maybe_upstairs(c, bx, by, w, h, door);
+    }
 // A fire outside some huts
     if (kind == H_HUT && fire_pit && one_in(3)) {
       int fx = door.x + (door.x == bx ? -2 : door.x == bx + w - 1 ? 2 : 0);

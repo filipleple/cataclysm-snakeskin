@@ -1000,6 +1000,47 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   NULL tiles) wait (`take_turn`; NULL tiles had move cost 100). Test `{who:name}` logs
   every creature of that name with x,y,z and the terrain under it; `{census:1}` also
   counts creatures on your level.
+- Underground dressing, deep camps, digging up (2026-12-17): z -1 (`generate_underground`,
+  not under harbors/beaches/water) has `buried stone` (noise blobs + 1 in 170; `break out
+  the stone`, mining 2 -> 4 rocks) and under woods/orchards/fields `root-bound earth` (`cut
+  through the roots`, chopping 1 -> 2 branches), and 1 in 5 submaps a small hollow, half with
+  something from `items_buried`; `dig out earth` turns up an `items_buried` thing 1 in 14.
+  z -2 caves: `cave pool` (water), `rock column` / `stalagmite` (only where the cave is wide),
+  `fungus patch`, odd `items_cave_floor` finds. Old mines (`mine_tile`: 3x3 world-tile blocks,
+  1 in 14): galleries along each tile's middle row/column joining the next mine tile, `timber
+  prop`s every 5 tiles (smashable to planks), `items_mine` lying about, a crate of ore; the
+  block's middle tile has a mine shaft (a cave mouth at local 10,12). Deep camps
+  (`deep_camp_at`: 1 in 6 mine tiles, 1 in 180 elsewhere, none within 2 lg of a settlement;
+  seed 1 ~200, ~40 living): an oval chamber cut to open ground, fire pit, 4 beds, table, 3
+  crates of `items_deep_camp`. Living (1 in 2, never mainland): 2-4 `miner`s (people genus;
+  talk is their own short exchange in `talk_to_islander`) and the fire lit when they spawn;
+  dead: skeletons and 2-4 crawlers (no random cave spawns in a camp submap). Sounds lose 10
+  volume per level between you and them (`make_sound`).
+- Digging up (constructions `dig steps up` from z -1, digging 2, 300 min; `cut steps up through
+  the rock` from z -2, mining 2): the square beside you becomes `dug steps up`, the one above
+  by `Game::surface_kind`: ground -> `dug steps down`; an indoor floor -> `hole in the floor`
+  (stairs down, "broken floorboards"); a crate -> its bottom gives way, contents and a plank
+  fall to your square, crate gone (indoors a hole, outdoors steps). Refused: water or pier
+  above ("Water above - it would pour in."), trees/stumps/bushes ("Roots"), walls, doors,
+  windows, fences, anything with move cost 0 ("Solid footings above"), other furniture or
+  non-floor indoor terrain ("Something heavy"), stairs/graves; and `dig_floods`. Breaking a
+  floor or crate (`break_through_above`) wakes sleepers (volume 14) and is vandalism if an
+  islander up there sees the spot (`property_crime` with you counted as standing on it).
+  Items that fell are on your square below - picking them up there has no witness on your
+  level. Verified by script: tunnel under Windstead's locked gun shop and up through its floor;
+  a crate's goods fell; a tree and a gun rack refused; a guard on the street saw the crate go.
+- Upper floors at harbors and villages (port_gen.cpp `maybe_upstairs`, map.cpp
+  `generate_upper_floors`): a building gets `stairs up` in a clear inside corner at
+  `upper_chance(pop)` % (none under 120 people, 8% + 1 per 7 people over that, max 65%); not
+  sheds/huts/chapels; a 250+ harbor's office always. With no mapgen spec for the floor above
+  (`generate_above`), the room the stairs stand in is flood-filled on the floor below and
+  built over: same floor, walls over walls, windows over windows, `stairs down` over the
+  stairs; beds and a table over homes, a loft of crates over a storeroom (2+ crates below).
+  Windstead (343): 6 upper rooms. Upstairs, open air shows the level below faded (tiles.cpp
+  pass 1, `below_cell`: 3/4 to grey, 62% bright; remembered 40%).
+- Test commands: `{build:job name,dx,dy}` starts a construction as the menu does (logs why
+  not), `{deep:mine|camp|alive}` goes to the nearest one (camps: you stand over the middle;
+  `{digdown:0}` twice lands you in it).
 
 ### 6.22b Seas your boat can take (2026-11-29)
 - `Game::sea_reachable(from, target, radius)` (sea.cpp): flood over world tiles that are water +

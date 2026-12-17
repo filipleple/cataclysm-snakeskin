@@ -510,6 +510,9 @@ public:
 // Taking or breaking what belongs to a settlement, seen by its people
   int property_owner(Tripoint local);     // faction, or -1
   Entity* property_crime(Tripoint where, int kind);   // the witness, or NULL
+  int surface_kind(Tripoint above, std::string &why);   // workshop.cpp: dig up
+  void break_through_above(Tripoint p);
+  std::string test_build(std::string name, Tripoint p);
 // What you carry, by uid -> (count, charges), to give back what was stolen
   std::map<int, std::pair<int, int> > carried_snapshot();
 // Things you dropped (item uids): picking them up again is not theft.

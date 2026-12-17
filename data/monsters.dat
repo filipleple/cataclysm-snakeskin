@@ -784,3 +784,17 @@ name: crawler
     bash: 6
   done
 done
+
+name: miner
+  name_plural: miners
+  genus: people
+  glyph: @ brown black
+  chance: 0
+  hp: 4d6 + 45
+  attack:
+    verb: swing a pick at / swings a pick at
+    speed: 100
+    pierce: 14
+    bash: 6
+  done
+done

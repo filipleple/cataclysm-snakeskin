@@ -860,13 +860,74 @@ bool cave_open(int ax, int ay, int rich)
   return n2 > (rich >= 2 ? 0.76f : 0.82f);                  // chambers
 }
 
+// Snakeskin: old mines - blocks of 3x3 world tiles, 1 in 14, under ground
+// that has caves at all; galleries along each tile's middle row and column,
+// joining the next mine tile; the middle tile of the block has the way down
+bool mine_tile(int wx, int wy)
+{
+  if (wx < 0 || wy < 0) return false;
+  return cave_hash(wx / 3, wy / 3, 21) % 14 == 0 && cave_richness(wx, wy) > 0;
+}
+
+bool mine_centre(int wx, int wy)
+{
+  return wx % 3 == 1 && wy % 3 == 1 && mine_tile(wx, wy);
+}
+
+// A camp deep down: in an old mine now and then, rarely anywhere else, never
+// within 2 leagues of a settlement.  Alive 1 in 2, never under the mainland.
+bool deep_camp_at(int wx, int wy, bool &alive)
+{
+  if (!GAME.worldmap || cave_richness(wx, wy) <= 0 || mine_centre(wx, wy)) return false;
+  bool want = (mine_tile(wx, wy) && cave_hash(wx, wy, 40) % 6 == 0) ||
+              cave_hash(wx, wy, 41) % 180 == 0;
+  if (!want) return false;
+  for (int dx = -2; dx <= 2; dx++) {
+    for (int dy = -2; dy <= 2; dy++) {
+      if (GAME.worldmap->footprint_settlement(wx + dx, wy + dy) >= 0) return false;
+    }
+  }
+  History &h = GAME.worldmap->history;
+  for (int i = 0; i < h.settlements.size(); i++) {
+    if (abs(h.settlements[i].pos.x - wx) <= 2 && abs(h.settlements[i].pos.y - wy) <= 2) {
+      return false;
+    }
+  }
+  alive = cave_hash(wx, wy, 42) % 2 == 0 &&
+          GAME.worldmap->get_island_id(wx, wy) != GAME.worldmap->get_mainland_id();
+  return true;
+}
+
+// One thing from an item group onto a tile
+void cave_item(Tile &t, const char* group)
+{
+  Item_group* g = ITEM_GROUPS.lookup_name(group);
+  if (!g) return;
+  Item_type* it = g->pick_type();
+  if (it) t.items.push_back(Item(it));
+}
+
 } // namespace
 
 // Snakeskin: a cave mouth on this world tile?  Some rocky tiles have one;
 // local position (mx, my) leaves room for the passage and the chamber below.
+// Snakeskin test command {deep}: 1 a mine's shaft, 2 a camp, 3 a living camp
+bool deep_place_at(int kind, int wx, int wy)
+{
+  bool alive = false;
+  if (kind == 1) return mine_centre(wx, wy);
+  if (!deep_camp_at(wx, wy, alive)) return false;
+  return kind == 2 || alive;
+}
+
 bool cave_mouth_at(int wx, int wy, int &mx, int &my)
 {
   if (!GAME.worldmap) return false;
+  if (mine_centre(wx, wy)) {            // a mine's shaft
+    mx = 10;
+    my = 12;
+    return true;
+  }
   Worldmap_tile* t = GAME.worldmap->get_tile(wx, wy);
   if (!t || !t->terrain) return false;
   std::string n = t->terrain->get_data_name();
@@ -936,13 +997,75 @@ void Submap::generate_underground(int posz, int wx, int wy)
     debugmsg("Missing cave terrain");
     return;
   }
+  Terrain *roots = TERRAIN.lookup_name("root-bound earth"),
+          *stone = TERRAIN.lookup_name("buried stone"),
+          *efloor = TERRAIN.lookup_name("earth floor"),
+          *rfloor = TERRAIN.lookup_name("rock floor"),
+          *stalag = TERRAIN.lookup_name("stalagmite"),
+          *column = TERRAIN.lookup_name("rock column"),
+          *pool = TERRAIN.lookup_name("cave pool"),
+          *fungus = TERRAIN.lookup_name("fungus patch"),
+          *prop = TERRAIN.lookup_name("timber prop"),
+          *fire_pit = TERRAIN.lookup_name("fire pit"),
+          *bed = TERRAIN.lookup_name("bed");
+  Furniture_type *crate = FURNITURE_TYPES.lookup_name("crate"),
+                 *table = FURNITURE_TYPES.lookup_name("table");
+  if (!roots || !stone || !efloor || !rfloor || !stalag || !column || !pool ||
+      !fungus || !prop) {
+    debugmsg("Missing underground terrain");
+    return;
+  }
+  const int S = SUBMAP_SIZE;
+// z -1: the earth.  Stones in it, roots under the woods, now and then a
+// hollow with something in it
+  if (posz == -1 && cave_richness(wx, wy) > 0) {
+    std::string wt;
+    Worldmap_tile* wtile = GAME.worldmap ? GAME.worldmap->get_tile(wx, wy) : NULL;
+    if (wtile && wtile->terrain) wt = wtile->terrain->get_data_name();
+    bool woods = wt.find("forest") != std::string::npos || wt.find("woods") != std::string::npos ||
+                 wt.find("orchard") != std::string::npos || wt == "field" || wt == "meadow";
+    bool sparse = wt == "field" || wt == "meadow";
+    for (int x = 0; x < S; x++) {
+      for (int y = 0; y < S; y++) {
+        int ax = wx * S + x, ay = wy * S + y;
+        if (woods && cave_noise(ax / 4.0f, ay / 4.0f, 30) > (sparse ? 0.80f : 0.62f)) {
+          tiles[x][y].set_terrain(roots);
+        } else if (cave_noise(ax / 5.0f, ay / 5.0f, 31) > 0.80f ||
+                   cave_hash(ax, ay, 35) % 170 == 0) {
+          tiles[x][y].set_terrain(stone);
+        }
+      }
+    }
+    unsigned hh = cave_hash(wx, wy, 36);
+    if (hh % 5 == 0) {                     // a hollow
+      int px = 3 + (hh >> 4) % 19, py = 3 + (hh >> 10) % 19, r = 1 + (hh >> 16) % 2;
+      for (int dx = -r; dx <= r; dx++) {
+        for (int dy = -r; dy <= r; dy++) {
+          if (dx * dx + dy * dy > r * r + 1) continue;
+          tiles[px + dx][py + dy].set_terrain(efloor);
+        }
+      }
+      if ((hh >> 20) % 2 == 0) cave_item(tiles[px][py], "items_buried");
+    }
+  }
   if (posz == -2) {
     int rich = cave_richness(wx, wy);
     for (int x = 0; x < SUBMAP_SIZE; x++) {
       for (int y = 0; y < SUBMAP_SIZE; y++) {
         int ax = wx * SUBMAP_SIZE + x, ay = wy * SUBMAP_SIZE + y;
         if (cave_open(ax, ay, rich)) {
-          tiles[x][y].set_terrain(cave_hash(ax, ay, 6) % 31 == 0 ? rubble : cave);
+          unsigned ch = cave_hash(ax, ay, 33);
+          if (cave_noise(ax / 8.0f, ay / 8.0f, 32) > 0.80f) {
+            tiles[x][y].set_terrain(pool);
+          } else if (ch % 70 == 0 && cave_open(ax + 1, ay, rich) && cave_open(ax - 1, ay, rich) &&
+                     cave_open(ax, ay + 1, rich) && cave_open(ax, ay - 1, rich)) {
+            tiles[x][y].set_terrain(ch % 3 == 0 ? column : stalag);   // only where it's wide
+          } else if (cave_noise(ax / 6.0f, ay / 6.0f, 34) > 0.78f) {
+            tiles[x][y].set_terrain(fungus);
+          } else {
+            tiles[x][y].set_terrain(cave_hash(ax, ay, 6) % 31 == 0 ? rubble : cave);
+          }
+          if (ch % 400 == 7) cave_item(tiles[x][y], "items_cave_floor");
 // ore runs in thin streaks (contours of one noise) inside scattered patches
 // (another) - about 1% of the rock each
         } else if (fabs(cave_noise(ax / 7.0f, ay / 7.0f, 4) - 0.5f) < 0.025f &&
@@ -974,10 +1097,89 @@ void Submap::generate_underground(int posz, int wx, int wy)
       tiles[mx + 2][my].set_terrain(up);
     }
   }
+// An old mine: timbered galleries along the middle row and column, on to the
+// next mine tile; ore and tools left lying; a crate of ore
+  if (posz == -2 && mine_tile(wx, wy)) {
+    bool w0 = mine_tile(wx - 1, wy), e0 = mine_tile(wx + 1, wy),
+         n0 = mine_tile(wx, wy - 1), s0 = mine_tile(wx, wy + 1);
+    int x0 = w0 ? 0 : 10, x1 = e0 ? S - 1 : 14, y0 = n0 ? 0 : 10, y1 = s0 ? S - 1 : 14;
+    for (int x = 0; x < S; x++) {
+      for (int y = 0; y < S; y++) {
+        bool row = (y >= 11 && y <= 13 && x >= x0 && x <= x1);
+        bool col = (x >= 11 && x <= 13 && y >= y0 && y <= y1);
+        if (!row && !col) continue;
+        Terrain* old = tiles[x][y].terrain;
+        if (old == cave || old == pool || old == fungus) continue;
+// timbers along the sides every 5 tiles, clear of the crossing
+        bool side = row && !col ? (y != 12 && x % 5 == 2) : col && !row ? (x != 12 && y % 5 == 2) : false;
+        tiles[x][y].set_terrain(side ? prop : rfloor);
+        if (!side && cave_hash(wx * S + x, wy * S + y, 37) % 30 == 0) {
+          cave_item(tiles[x][y], "items_mine");
+        }
+      }
+    }
+    if (crate && !mine_centre(wx, wy) && cave_hash(wx, wy, 39) % 2 == 0) {
+      tiles[14][14].set_terrain(rfloor);
+      tiles[14][14].add_furniture(crate, GAME.get_furniture_uid());
+      for (int k = 0; k < 3; k++) cave_item(tiles[14][14], "items_mine");
+    }
+  }
+// A camp deep down: a hollowed chamber, beds, a fire pit, crates.  The
+// living keep it; where it went bad the dead crawl about the bones.
+  bool camp_alive = false;
+  bool camp = posz == -2 && deep_camp_at(wx, wy, camp_alive);
+  if (camp) {
+    Terrain* solid = TERRAIN.lookup_name("solid rock");
+    for (int x = 6; x <= 18; x++) {
+      for (int y = 7; y <= 17; y++) {
+        int dx = x - 12, dy = y - 12;
+        if (dx * dx * 25 + dy * dy * 36 > 900) continue;      // an oval 13 x 11
+        tiles[x][y].remove_furniture();
+        tiles[x][y].set_terrain(rfloor);
+      }
+    }
+// ways out: straight on from the chamber to open ground, any side within 6
+    for (int d = 0; d < 4; d++) {
+      int ddx = d == 0 ? 1 : d == 1 ? -1 : 0, ddy = d == 2 ? 1 : d == 3 ? -1 : 0;
+      int sx = 12 + ddx * 7, sy = 12 + ddy * 6, x = sx, y = sy, n = 0;
+      bool hit = false;
+      for (int k = 0; k < 6 && x >= 0 && y >= 0 && x < S && y < S; k++) {
+        if (tiles[x][y].terrain != solid && tiles[x][y].move_cost() > 0) { hit = true; break; }
+        x += ddx; y += ddy; n++;
+      }
+      if (!hit) continue;
+      for (int k = 0; k < n; k++) {
+        tiles[sx + ddx * k][sy + ddy * k].set_terrain(rfloor);
+      }
+    }
+    if (fire_pit) tiles[12][12].set_terrain(fire_pit);
+    Point beds[4] = { Point(8, 11), Point(8, 13), Point(16, 11), Point(16, 13) };
+    for (int i = 0; i < 4 && bed; i++) tiles[beds[i].x][beds[i].y].set_terrain(bed);
+    if (table) tiles[12][9].add_furniture(table, GAME.get_furniture_uid());
+    Point crates[3] = { Point(10, 15), Point(12, 15), Point(14, 15) };
+    for (int i = 0; i < 3 && crate; i++) {
+      Tile &t = tiles[crates[i].x][crates[i].y];
+      t.add_furniture(crate, GAME.get_furniture_uid());
+      for (int k = camp_alive ? 3 : 1; k > 0; k--) cave_item(t, "items_deep_camp");
+    }
+    if (camp_alive) {
+      for (int n = rng(2, 4); n > 0; n--) {
+        cave_spawns.push_back(std::make_pair(Point(rng(10, 14), rng(10, 13)), std::string("miner")));
+      }
+    } else {
+      Item_type* bones = ITEM_TYPES.lookup_name("skeleton");
+      for (int n = rng(2, 3); n > 0 && bones; n--) {
+        tiles[rng(9, 15)][rng(10, 14)].items.push_back(Item(bones));
+      }
+      for (int n = rng(2, 4); n > 0; n--) {
+        cave_spawns.push_back(std::make_pair(Point(rng(9, 15), rng(10, 14)), std::string("crawler")));
+      }
+    }
+  }
 // Who lives here (spawned when the map first loads this submap; not saved, so
 // once only).  Rats in packs, now and then a spider; the dead that fell in
 // crawl about, more of them under the mainland.  Nothing right by a mouth.
-  if (posz == -2) {
+  if (posz == -2 && !camp) {
     std::vector<Point> open;
     bool mouth = cave_mouth_at(wx, wy, mx, my);
     for (int x = 1; x < SUBMAP_SIZE - 1; x++) {
@@ -1011,6 +1213,125 @@ void Submap::generate_underground(int posz, int wx, int wy)
       }
       cave_spawns.push_back(std::make_pair(open[k], who[i]));
       open.erase(open.begin() + k);
+    }
+  }
+}
+
+// Snakeskin: harbor and village buildings with stairs (port_gen.cpp
+// maybe_upstairs) get a room above: the floor over the room the stairs stand
+// in, walls over its walls (windows over windows), stairs down over the
+// stairs.  Bedrooms over homes, a loft of crates over a storeroom.
+void Submap::generate_upper_floors(Submap* below)
+{
+  generate_open();
+  if (!below) return;
+  Terrain *down = TERRAIN.lookup_name("stairs down"),
+          *wwall = TERRAIN.lookup_name("wood wall"),
+          *wfloor = TERRAIN.lookup_name("wood floor"),
+          *window = TERRAIN.lookup_name("window"),
+          *bed = TERRAIN.lookup_name("bed");
+  Furniture_type *crate = FURNITURE_TYPES.lookup_name("crate"),
+                 *tall = FURNITURE_TYPES.lookup_name("tall crate"),
+                 *table = FURNITURE_TYPES.lookup_name("table");
+  if (!down || !wwall || !wfloor) return;
+  const int S = SUBMAP_SIZE;
+  for (int sx = 0; sx < S; sx++) {
+    for (int sy = 0; sy < S; sy++) {
+      Terrain* st = below->tiles[sx][sy].terrain;
+      if (!st || st->name != "stairs up") continue;
+// The room the stairs are in
+      std::vector<Point> room, todo;
+      std::vector<std::vector<bool> > in(S, std::vector<bool>(S, false));
+      todo.push_back(Point(sx, sy));
+      in[sx][sy] = true;
+      bool open_room = false;
+      while (!todo.empty() && !open_room) {
+        Point p = todo.back();
+        todo.pop_back();
+        room.push_back(p);
+        for (int dx = -1; dx <= 1; dx++) {
+          for (int dy = -1; dy <= 1; dy++) {
+            if (dx && dy) continue;
+            int x = p.x + dx, y = p.y + dy;
+            if (x < 0 || y < 0 || x >= S || y >= S) { open_room = true; continue; }
+            if (in[x][y]) continue;
+            Terrain* t = below->tiles[x][y].terrain;
+            std::string n = t ? t->name : "";
+            if (n.find("wall") != std::string::npos || n.find("door") != std::string::npos ||
+                n.find("window") != std::string::npos || n.find("fence") != std::string::npos) {
+              continue;
+            }
+            in[x][y] = true;
+            todo.push_back(Point(x, y));
+          }
+        }
+        if (room.size() > 160) open_room = true;
+      }
+      if (open_room) continue;            // not a closed room: leave it be
+      int crates = 0;
+      Terrain* floor = NULL;
+      for (int i = 0; i < room.size(); i++) {
+        Tile &b = below->tiles[room[i].x][room[i].y];
+        if (b.furniture.is_real() && b.furniture.get_name().find("crate") != std::string::npos) {
+          crates++;
+        }
+        if (!floor && b.terrain && b.terrain->name.find("floor") != std::string::npos) {
+          floor = b.terrain;
+        }
+      }
+      if (!floor) floor = wfloor;
+      for (int i = 0; i < room.size(); i++) {
+        tiles[room[i].x][room[i].y].set_terrain(floor);
+      }
+      tiles[sx][sy].set_terrain(down);
+// Walls round it, over the walls below
+      for (int i = 0; i < room.size(); i++) {
+        for (int dx = -1; dx <= 1; dx++) {
+          for (int dy = -1; dy <= 1; dy++) {
+            int x = room[i].x + dx, y = room[i].y + dy;
+            if (x < 0 || y < 0 || x >= S || y >= S || in[x][y]) continue;
+            Terrain* t = below->tiles[x][y].terrain;
+            std::string n = t ? t->name : "";
+            if (n.find("window") != std::string::npos && window) {
+              tiles[x][y].set_terrain(window);
+            } else if (n.find("wall") != std::string::npos && n.find("door") == std::string::npos) {
+              tiles[x][y].set_terrain(t);
+            } else {
+              tiles[x][y].set_terrain(wwall);
+            }
+          }
+        }
+      }
+// Furnish it, keeping the head of the stairs clear
+      std::vector<Point> spots;
+      for (int i = 0; i < room.size(); i++) {
+        if (rl_dist(room[i], Point(sx, sy)) > 1) spots.push_back(room[i]);
+      }
+      for (int i = (int)spots.size() - 1; i > 0; i--) {
+        int j = rng(0, i);
+        std::swap(spots[i], spots[j]);
+      }
+      const char* group = crates >= 2 ? "items_misc_goods" : "items_misc_housewares";
+      Item_group* g = ITEM_GROUPS.lookup_name(group);
+      for (int i = 0; i < spots.size(); i++) {
+        Tile &t = tiles[spots[i].x][spots[i].y];
+        if (crates >= 2) {                 // a loft over the storeroom
+          if (i < (int)spots.size() / 3 && crate) {
+            t.add_furniture(one_in(3) && tall ? tall : crate, GAME.get_furniture_uid());
+            if (g && one_in(2)) {
+              Item_type* it = g->pick_type();
+              if (it) t.items.push_back(Item(it));
+            }
+          }
+        } else {
+          if (i < 2 && bed) t.set_terrain(bed);
+          else if (i == 2 && table) t.add_furniture(table, GAME.get_furniture_uid());
+          else if (g && one_in(8)) {
+            Item_type* it = g->pick_type();
+            if (it) t.items.push_back(Item(it));
+          }
+        }
+      }
     }
   }
 }
@@ -1354,7 +1675,7 @@ void Submap::generate_above(World_terrain* type, Submap* below)
 
   Mapgen_spec* spec = MAPGEN_SPECS.random_with_subname(subname, level);
   if (!spec) {
-    generate_open();
+    generate_upper_floors(below);      // Snakeskin
     return;
   }
   World_terrain* ter[5];
@@ -2128,6 +2449,15 @@ void Map::generate(Worldmap *world, int wposx, int wposy, int wposz)
             Monster* mon = new Monster(mt);
             mon->pos = p;
             GAME.entities.add_entity(mon);
+            if (mt->name == "miner") {            // a camp keeps its fire in
+              Tripoint pit(x * SUBMAP_SIZE + 12, y * SUBMAP_SIZE + 12, z);
+              Field_type* ft = FIELDS.lookup_name("hearth fire");
+              if (ft && get_name(pit) == "fire pit" && (!field_at(pit) || !field_at(pit)->is_valid())) {
+                Field fire(ft, 0, "");
+                fire.set_duration(DAYS(5));
+                add_field(fire, pit);
+              }
+            }
           }
           sm->cave_spawns.clear();
         }

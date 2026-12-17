@@ -642,11 +642,36 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+  if (job.needs == "dig_up" || job.needs == "dig_up_rock") {   // Snakeskin
+    bool rock = job.needs == "dig_up_rock";
+    if (p.z != (rock ? -2 : -1)) {
+      why = rock ? "You cut up through the rock from the caves." :
+                   "You dig up from a tunnel just under the ground.";
+      return false;
+    }
+    if (rock ? (ter != "solid rock" && ter != "rock floor" && ter != "cave floor") :
+               (ter != "packed earth" && ter != "earth floor")) {
+      why = rock ? "That needs rock to cut steps into." : "That needs earth to dig steps into.";
+      return false;
+    }
+    if (t->furniture.is_real() || !t->items.empty()) {
+      why = "Clear that square first.";
+      return false;
+    }
+    if (dig_floods(p)) {
+      why = "Too near the water - it would flood.";
+      return false;
+    }
+    return surface_kind(Tripoint(p.x, p.y, p.z + 1), why) > 0;
+  }
   if (job.needs == "iron vein" || job.needs == "coal seam" ||   // Snakeskin
-      job.needs == "gem pocket") {
+      job.needs == "gem pocket" || job.needs == "buried stone" ||
+      job.needs == "root-bound earth") {
     if (ter != job.needs) {
       why = std::string("That needs ") + (job.needs == "iron vein" ? "a vein of iron" :
-            job.needs == "coal seam" ? "a seam of coal" : "glittering rock") + ".";
+            job.needs == "coal seam" ? "a seam of coal" :
+            job.needs == "buried stone" ? "a stone in the earth" :
+            job.needs == "root-bound earth" ? "earth bound with roots" : "glittering rock") + ".";
       return false;
     }
     return true;
@@ -774,6 +799,10 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "iron vein" ? "on a vein of iron" :
                          j.needs == "coal seam" ? "on a seam of coal" :
                          j.needs == "gem pocket" ? "on glittering rock" :
+                         j.needs == "buried stone" ? "on a stone in the earth" :
+                         j.needs == "root-bound earth" ? "on roots in the earth" :
+                         j.needs == "dig_up" ? "on earth, below ground" :
+                         j.needs == "dig_up_rock" ? "on rock, in the caves" :
                                                        "on open ground";
         std::string res = j.needs == "raft" ? "a raft of your own" :
                           !j.terrain.empty() ? j.terrain :
@@ -1018,6 +1047,17 @@ void Game::finish_work()
 // water lets it in
     bool flooded = (j.needs == "earth" || j.needs == "rock") &&
                    dig_floods(work.target);
+    if (j.needs == "dig_up" || j.needs == "dig_up_rock") {
+      break_through_above(work.target);
+    }
+    if (j.needs == "earth" && !flooded && one_in(14)) {   // something buried
+      Item_group* g = ITEM_GROUPS.lookup_name("items_buried");
+      Item_type* it = g ? g->pick_type() : NULL;
+      if (it) {
+        map->add_item(Item(it), work.target);
+        add_msg("You turn up %s.", Item(it).get_name_indefinite().c_str());
+      }
+    }
     if (j.needs == "dig_soil" || j.needs == "dig_rock") {
       Tile* below = map->get_tile(work.target.x, work.target.y, work.target.z - 1);
       Terrain* up = TERRAIN.lookup_name("dug steps up");
@@ -1066,6 +1106,109 @@ void Game::finish_work()
     finish_dig_grave();
   } else if (work.kind == WORK_REMOVE) {
     finish_part_work(false);
+  }
+}
+
+// Snakeskin: what's over a square you'd dig steps up from.  0: you can't
+// (why says so), 1: ground (it opens as steps down), 2: a floor (you break
+// through the boards), 3: a crate (its bottom gives way under you).
+int Game::surface_kind(Tripoint above, std::string &why)
+{
+  Tile* t = map->get_tile(above);
+  if (!t || !t->terrain) {
+    why = "You can't dig up there.";
+    return 0;
+  }
+  std::string n = t->terrain->name;
+  if (above.z < 0) {                       // up from the caves into the earth
+    if (n == "packed earth" || n == "earth floor") return 1;
+    if (t->has_flag(TF_WATER)) {
+      why = "Water above - it would pour in.";
+    } else if (n == "buried stone") {
+      why = "A stone sits right over it.";
+    } else {
+      why = "You can't dig up into that.";
+    }
+    return 0;
+  }
+  if (t->has_flag(TF_WATER) || n.find("pier") != std::string::npos) {
+    why = "Water above - it would pour in.";
+    return 0;
+  }
+  if (t->has_flag(TF_STAIRS_UP) || t->has_flag(TF_STAIRS_DOWN) || n == "hole" ||
+      n.find("grave") != std::string::npos) {
+    why = "You can't dig up there.";
+    return 0;
+  }
+  if (is_tree_name(n) || n.find("tree") != std::string::npos || n.find("stump") != std::string::npos ||
+      n.find("bush") != std::string::npos) {
+    why = "Roots - too thick to dig up through.";
+    return 0;
+  }
+  if (t->furniture.is_real()) {
+    if (t->furniture.get_name().find("crate") != std::string::npos) return 3;
+    why = "Something heavy stands over it.";
+    return 0;
+  }
+  if (map->move_cost(above) == 0 || n.find("wall") != std::string::npos ||
+      n.find("door") != std::string::npos || n.find("window") != std::string::npos ||
+      n.find("fence") != std::string::npos) {
+    why = "Solid footings above - you can't break through.";
+    return 0;
+  }
+  if (t->has_flag(TF_INDOORS) || n.find("floor") != std::string::npos) {
+    if (n.find("floor") == std::string::npos) {
+      why = "Something heavy stands over it.";
+      return 0;
+    }
+    return 2;
+  }
+  return 1;
+}
+
+// Snakeskin: the steps come up through whatever's over them.  Ground opens;
+// boards splinter; a crate's bottom gives way and what was in it comes down
+// with you.  Loud: sleepers wake, and a witness up there sees the damage.
+void Game::break_through_above(Tripoint p)
+{
+  Tripoint above(p.x, p.y, p.z + 1);
+  std::string why;
+  int kind = surface_kind(above, why);
+  Tile* t = map->get_tile(above);
+  if (!t || kind == 0) return;
+  Terrain* steps = TERRAIN.lookup_name("dug steps down");
+  Terrain* hole = TERRAIN.lookup_name("hole in the floor");
+  std::vector<Item>* up = map->items_at(above);
+  int fell = 0;
+  if (up) {
+    for (int i = 0; i < up->size(); i++) map->add_item((*up)[i], p);
+    fell = up->size();
+    up->clear();
+  }
+  bool boards = kind == 2 || (kind == 3 && (t->has_flag(TF_INDOORS) ||
+                 t->terrain->name.find("floor") != std::string::npos));
+  if (kind == 3) {
+    t->remove_furniture();
+    Item_type* plank = ITEM_TYPES.lookup_name("wood plank");
+    if (plank) map->add_item(Item(plank), p);
+  }
+  if (kind == 1 || above.z < 0) {
+    if (steps) t->set_terrain(steps);
+    add_msg("You break through to the %s.", above.z < 0 ? "earth above" : "surface");
+  } else {
+    Terrain* to = boards ? hole : steps;
+    if (to) t->set_terrain(to);
+    if (kind == 3) {
+      add_msg("The bottom of the crate gives way%s.", fell ? " and its contents tumble down" : "");
+    } else {
+      add_msg("The floorboards splinter and give way%s.", fell ? " - things tumble down" : "");
+    }
+    wake_sleepers(above, 14);          // loud, but you know what it was
+// A witness up there: vandalism on their property
+    Tripoint keep = player->pos;
+    player->pos = above;
+    property_crime(above, GRUDGE_DAMAGE);
+    player->pos = keep;
   }
 }
 
@@ -2000,3 +2143,18 @@ void Game::finish_mend()
   }
 }
 
+// Snakeskin test command {build}: a construction by name, as the menu starts it
+std::string Game::test_build(std::string name, Tripoint p)
+{
+  ensure_jobs();
+  for (int i = 0; i < CONSTRUCTIONS.size(); i++) {
+    Job &j = CONSTRUCTIONS[i];
+    if (j.name != name) continue;
+    std::string why;
+    if (!job_ready(j, NULL)) return "build: not ready " + name;
+    if (!site_ok(j, p, why)) return "build: refused " + name + ": " + why;
+    start_work(WORK_BUILD, i, p, -1, "", j.minutes, j.name);
+    return "build: started " + name;
+  }
+  return "build: no such job " + name;
+}

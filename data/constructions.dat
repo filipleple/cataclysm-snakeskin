@@ -642,3 +642,40 @@ construction: prise out the gems
   terrain: rock floor
   yields: diamond 1 | rock 3
 done
+
+# Snakeskin: digging up from below - through earth to the ground above, or
+# through a floor (or the bottom of a crate) into the room over you
+construction: dig steps up
+  category: digging
+  time: 300
+  quality: digging 2
+  needs: dig_up
+  terrain: dug steps up
+done
+
+construction: cut steps up through the rock
+  category: digging
+  time: 480
+  quality: mining 2
+  needs: dig_up_rock
+  terrain: dug steps up
+  yields: rock 6
+done
+
+construction: break out the stone
+  category: digging
+  time: 90
+  quality: mining 2
+  needs: buried stone
+  terrain: earth floor
+  yields: rock 4
+done
+
+construction: cut through the roots
+  category: digging
+  time: 75
+  quality: chopping 1
+  needs: root-bound earth
+  terrain: earth floor
+  yields: tree branch 2
+done

@@ -1511,6 +1511,7 @@ void Game::make_sound(Sound snd, Tripoint pos)
 // TODO: Alert monsters
   Direction_full dir = get_general_direction(player->pos, pos);
   snd.volume -= rl_dist(pos, player->pos);
+  snd.volume -= 10 * abs(pos.z - player->pos.z);   // Snakeskin: earth and floors muffle it
   if (snd.volume <= 0) {
     return; // To quiet to hear!
   }

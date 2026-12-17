@@ -484,3 +484,20 @@ done
 name: crate_medics
   items: w:15 bandages / w:10 aspirin / w:8 codeine / w:6 first aid kit / w:10 water / w:6 rag / w:5 dry rice / w:3 sewing kit
 done
+
+# Snakeskin: underground (map.cpp generate_underground, workshop.cpp dig out)
+name: items_buried
+  items: w:20 rock / w:8 glass bottle / w:6 scrap metal / w:4 steel pipe / w:3 skeleton / w:3 gold ring / w:4 rag / w:2 pocket knife / w:2 bundle of money / w:2 battered logbook / w:2 diamond necklace
+done
+
+name: items_cave_floor
+  items: w:10 rock / w:4 skeleton / w:3 rope / w:2 deck lantern / w:2 glass bottle / w:2 scrap metal / w:1 pickaxe / w:1 battered logbook
+done
+
+name: items_mine
+  items: w:10 iron ore / w:10 coal / w:6 rock / w:4 rope / w:3 deck lantern / w:2 pickaxe / w:2 shovel / w:3 scrap metal / w:2 nails / w:2 wood plank
+done
+
+name: items_deep_camp
+  items: w:10 beef jerky / w:8 water / w:6 rope / w:4 flashlight / w:4 batteries / w:4 lighter / w:4 wool blanket / w:3 cooking pot / w:4 coal / w:3 iron ore / w:2 diamond / w:2 pickaxe / w:3 bandages / w:2 9mm / w:2 deck lantern / w:1 lock pick
+done

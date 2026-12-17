@@ -1292,6 +1292,26 @@ void grey_cell(const Canvas &cv, int px, int py)
   }
 }
 
+// Snakeskin: the level below seen through open air from upstairs - faded
+// most of the way to grey and dimmed, as in CDDA
+void below_cell(const Canvas &cv, int px, int py, bool seen)
+{
+  for (int y = py; y < py + TH_DRAW && y < cv.clip_h; y++) {
+    if (y < 0) continue;
+    for (int x = px; x < px + TW_DRAW && x < cv.clip_w; x++) {
+      if (x < 0) continue;
+      unsigned int &d = cv.px[y * cv.w + x];
+      int r = (d >> 16) & 255, g = (d >> 8) & 255, b = d & 255;
+      int l = (r * 30 + g * 59 + b * 11) / 100;
+      int k = seen ? 62 : 40;                  // brightness left, percent
+      r = (l * 3 + r) / 4 * k / 100;
+      g = (l * 3 + g) / 4 * k / 100;
+      b = (l * 3 + b) / 4 * k / 100 + 8;
+      d = (r << 16) | (g << 8) | (b > 255 ? 255 : b);
+    }
+  }
+}
+
 void draw_cursor(const Canvas &cv, int px, int py, unsigned int col)
 {
   int len = TW_DRAW / 3, t = TW_DRAW >= 24 ? 2 : 1;
@@ -2029,6 +2049,39 @@ void Game::draw_tiles_view()
       known[cx * rows + cy] = 1;
       if (visible) {
         seen[cx * rows + cy] = 1;
+      }
+// Snakeskin: open air upstairs shows what's below it, faded
+      if (z > 0 && t->terrain->has_flag(TF_OPEN_SPACE)) {
+        int bz = z - 1;
+        Tile* b = map->get_tile(tx, ty, bz);
+        while (bz > 0 && b && b->terrain && b->terrain->has_flag(TF_OPEN_SPACE)) {
+          b = map->get_tile(tx, ty, --bz);
+        }
+        if (!b || !b->terrain || b->terrain->has_flag(TF_OPEN_SPACE)) continue;
+        std::string bn = b->terrain->name;
+        int bgroup = connect_group(bn), bmask = 0;
+        const int ddx[4] = { 0, 1, 0, -1 }, ddy[4] = { -1, 0, 1, 0 };
+        for (int d = 0; d < 4; d++) {
+          Tile* n = map->get_tile(tx + ddx[d], ty + ddy[d], bz);
+          if (!n || !n->terrain) continue;
+          if (n->terrain->name == bn || (bgroup != 0 && connect_group(n->terrain->name) == bgroup)) {
+            bmask |= (1 << d);
+          }
+        }
+        std::string bunder = stands_on_ground(bn) ? ground_under(map, tx, ty, bz) : "";
+        if (!bunder.empty()) {
+          draw_thing("terrain", bunder, b->terrain->sym, px, py, 15);
+          TILE_ON_GROUND = true;
+        }
+        draw_thing("terrain", bn, b->terrain->sym, px, py, bmask);
+        TILE_ON_GROUND = false;
+        if (b->furniture.is_real()) {
+          draw_thing("furniture", b->furniture.get_name(), b->furniture.get_glyph(), px, py);
+        } else if (!b->items.empty()) {
+          draw_thing("item", b->items.back().get_name(), b->items.back().top_glyph(), px, py);
+        }
+        below_cell(cv, px, py, visible);
+        continue;
       }
       std::string ter = t->terrain->name;
       int group = connect_group(ter);

@@ -1858,3 +1858,65 @@ name: gem pocket
   movecost: 0
   flags: opaque
 done
+
+# Snakeskin: what's in the earth at z -1 and the caves at z -2 (map.cpp
+# generate_underground)
+name: root-bound earth
+  display_name: earth bound with roots
+  glyph: # brown black
+  movecost: 0
+  flags: opaque
+done
+
+name: buried stone
+  display_name: stone in the earth
+  glyph: # ltgray black
+  movecost: 0
+  flags: opaque
+done
+
+name: stalagmite
+  glyph: ^ ltgray black
+  movecost: 0
+done
+
+name: rock column
+  glyph: | ltgray black
+  movecost: 0
+done
+
+name: cave pool
+  glyph: ~ blue black
+  movecost: 300
+  flags: water indoors
+done
+
+name: fungus patch
+  display_name: pale fungus
+  glyph: , ltgray black
+  movecost: 110
+  flags: floor indoors
+done
+
+name: timber prop
+  glyph: # brown black
+  movecost: 0
+  hp: 40
+  destroy: rock floor
+  smash:
+    failure_sound: "creak."
+    success_sound: timber cracking.
+    armor: bash 6
+  done
+  flags: flammable
+  debris: 1-2 wood plank
+done
+
+# Snakeskin: dug up through a floor from below (workshop.cpp dig_up)
+name: hole in the floor
+  display_name: broken floorboards
+  glyph: > brown black
+  inverse: dug steps up
+  movecost: 100
+  flags: stairs_down plural indoors
+done

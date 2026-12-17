@@ -141,6 +141,7 @@ struct Submap
   void generate_open();
   void generate_underground(int posz, int wx = -1, int wy = -1); // Snakeskin
   void place_cave_mouth(int wx, int wy);   // z 0: the way down, if any
+  void generate_upper_floors(Submap* below);  // rooms over our own stairs
   bool uniform();                        // one plain terrain everywhere
 
   void generate(Worldmap* map, int posx, int posy, int posz = 0);

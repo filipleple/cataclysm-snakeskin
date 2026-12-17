@@ -13,6 +13,7 @@
 #include "skill.h"
 
 bool cave_mouth_at(int wx, int wy, int &mx, int &my);   // map.cpp
+bool deep_place_at(int kind, int wx, int wy);           // map.cpp
 bool SCRIPT_QUICK_WORK = false;   // {quickwork:1}
 
 /* Scripted test runs (main.cpp: --keys, --script, --load, --new, --seed).
@@ -482,6 +483,26 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     script_note(ss.str());
   }
 // {cave:1}: onto the nearest cave mouth on the loaded map (z 0)
+  if (cmd == "deep" && player && worldmap) {   // {deep:mine|camp|alive}
+    int kind = arg == "mine" ? 1 : arg == "camp" ? 2 : 3;
+    Point me = player_world_tile(), got(-1, -1);
+    int bd = 999999, n = 0;
+    for (int x = 0; x < WORLDMAP_SIZE; x++) {
+      for (int y = 0; y < WORLDMAP_SIZE; y++) {
+        if (!deep_place_at(kind, x, y)) continue;
+        n++;
+        int d = rl_dist(me, Point(x, y));
+        if (d < bd) { bd = d; got = Point(x, y); }
+      }
+    }
+    if (got.x >= 0) {
+      debug_teleport_quiet(got);
+      Tripoint l = to_local(Tripoint(got.x * SUBMAP_SIZE + 12, got.y * SUBMAP_SIZE + 10, 0));
+      if (kind > 1 && map->move_cost(l) > 0) player->pos = l;   // over the camp's middle
+    }
+    script_note("deep: " + std::to_string(n) + " " + arg + " in the world, nearest " +
+                std::to_string(bd) + " lg at " + std::to_string(got.x) + "," + std::to_string(got.y));
+  }
   if (cmd == "cave" && player && map) {
 // {cave:far}: first go to the world tile with the nearest cave mouth
     if (arg == "far" && worldmap) {
@@ -856,6 +877,16 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     if (comma != std::string::npos) gc = atoi(arg.substr(comma + 1).c_str());
     draw_emblem_gallery(4, 4, gk > 0 ? gk : 3, gc);
     script_shot("emblems");
+  }
+  if (cmd == "build" && player) {        // {build:dig steps up,1,0}: as the menu would
+    std::vector<std::string> a;
+    std::stringstream as(arg);
+    std::string w;
+    while (std::getline(as, w, ',')) a.push_back(w);
+    if (a.size() == 3) {
+      script_note(test_build(a[0], Tripoint(player->pos.x + atoi(a[1].c_str()),
+                                            player->pos.y + atoi(a[2].c_str()), player->pos.z)));
+    }
   }
   if (cmd == "ter" && player) {          // {ter:chain-link fence,1,0}
     std::vector<std::string> a;
