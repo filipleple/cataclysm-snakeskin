@@ -878,6 +878,13 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     draw_emblem_gallery(4, 4, gk > 0 ? gk : 3, gc);
     script_shot("emblems");
   }
+  if (cmd == "digmark" && player) {      // {digmark:dx,dy}: a hole there counts as yours, unfound
+    int a1 = 0, a2 = 0;
+    sscanf(arg.c_str(), "%d,%d", &a1, &a2);
+    Tripoint q(player->pos.x + a1, player->pos.y + a2, player->pos.z);
+    mark_dug(q);
+    script_note("digmark: " + std::to_string(dig_marks.size()) + " marks");
+  }
   if (cmd == "tile" && player) {         // {tile:dx,dy,dz}: what's there
     int a1 = 0, a2 = 0, a3 = 0;
     sscanf(arg.c_str(), "%d,%d,%d", &a1, &a2, &a3);

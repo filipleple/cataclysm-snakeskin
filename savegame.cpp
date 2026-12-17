@@ -553,6 +553,13 @@ bool Game::save_game()
     out << "PHOTOS " << next_photo << " " << photos.size() << "\n";
     for (int i = 0; i < photos.size(); i++) out << photo_save_line(photos[i]) << "\n";
   }
+  if (!dig_marks.empty()) {                              // optional: holes not yet found
+    out << "DIGMARKS " << dig_marks.size();
+    for (std::map<Point, int, Pointcomp>::iterator it = dig_marks.begin(); it != dig_marks.end(); it++) {
+      out << " " << it->first.x << " " << it->first.y << " " << it->second;
+    }
+    out << "\n";
+  }
   out << "END\n";
   out.close();
   return true;
@@ -1157,6 +1164,18 @@ bool Game::load_game(std::string world_name)
       Photo ph;
       if (!photo_load_line(in, ph)) break;
       photos.push_back(ph);
+    }
+  }
+  in >> std::ws;
+  dig_marks.clear();
+  if (in.peek() == 'D') {                    // optional: DIGMARKS
+    std::string dt;
+    int n = 0;
+    in >> dt >> n;
+    for (int i = 0; i < n; i++) {
+      int x, y, f;
+      in >> x >> y >> f;
+      dig_marks[Point(x, y)] = f;
     }
   }
   for (int i = 0; i < story_marks.size(); i++) {     // which quests are chapters

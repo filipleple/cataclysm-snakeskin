@@ -1052,6 +1052,10 @@ void Game::finish_work()
     if (j.needs == "dig_up" || j.needs == "dig_up_rock") {
       break_through_above(work.target);
     }
+    if (work.target.z == 0 && (j.needs == "dig_soil" || j.terrain.find("pit") != std::string::npos ||
+                               j.terrain == "hole")) {
+      mark_dug(work.target);                   // a hole in their ground
+    }
     if (j.needs == "earth" && !flooded && one_in(14)) {   // something buried
       Item_group* g = ITEM_GROUPS.lookup_name("items_buried");
       Item_type* it = g ? g->pick_type() : NULL;
@@ -1201,6 +1205,7 @@ void Game::break_through_above(Tripoint p)
   if (kind == 1 || above.z < 0) {
     if (steps) t->set_terrain(steps);
     add_msg("You break through to the %s.", above.z < 0 ? "earth above" : "surface");
+    if (above.z == 0) mark_dug(above);
   } else {
     Terrain* to = boards ? hole : steps;
     if (to) t->set_terrain(to);
@@ -1209,7 +1214,8 @@ void Game::break_through_above(Tripoint p)
     } else {
       add_msg("The floorboards splinter and give way%s.", fell ? " - things tumble down" : "");
     }
-    wake_sleepers(above, 14);          // loud, but you know what it was
+    wake_sleepers(above, 14);
+    if (above.z == 0) mark_dug(above);          // loud, but you know what it was
 // A witness up there: vandalism on their property
     Tripoint keep = player->pos;
     player->pos = above;
@@ -2163,4 +2169,63 @@ std::string Game::test_build(std::string name, Tripoint p)
     return "build: started " + name;
   }
   return "build: no such job " + name;
+}
+
+// Snakeskin: timed work that digs their ground at the surface (witnessed)
+bool Game::digging_work()
+{
+  ensure_jobs();
+  if (work.index < 0 || work.index >= CONSTRUCTIONS.size()) return false;
+  const Job &j = CONSTRUCTIONS[work.index];
+  return j.category == "digging" || j.category == "earthworks";
+}
+
+// Snakeskin: a hole you made in a living settlement's ground.  Nobody saw you
+// make it, but the first of them to come past it will see it.
+void Game::mark_dug(Tripoint local)
+{
+  Tripoint a = to_absolute(local);
+  if (built_by_you.count(Point(a.x, a.y)) && dig_marks.count(Point(a.x, a.y))) return;
+  int fac = property_owner(local);
+  if (fac < 0) return;
+  dig_marks[Point(a.x, a.y)] = fac;
+}
+
+void Game::dig_marks_tick()
+{
+  if (dig_marks.empty() || !player || !map || time.get_turn() % 10 != 0) return;
+  int see = (time.daylight() < 0.3f) ? 6 : 15;
+  for (std::map<Point, int, Pointcomp>::iterator it = dig_marks.begin(); it != dig_marks.end(); ) {
+    Tripoint l = to_local(Tripoint(it->first.x, it->first.y, 0));
+    Tile* t = map->get_tile(l);
+    if (!t || !t->terrain) { it++; continue; }               // not loaded: later
+    const std::string &n = t->terrain->name;
+    if (n.find("dug") == std::string::npos && n.find("hatch") == std::string::npos &&
+        n.find("hole") == std::string::npos && n.find("pit") == std::string::npos) {
+      dig_marks.erase(it++);                                // filled in
+      continue;
+    }
+    Entity* finder = NULL;
+    for (std::list<Entity*>::iterator e = entities.instances.begin();
+         e != entities.instances.end() && !finder; e++) {
+      Entity* p = *e;
+      if (!p->is_monster() || !is_islander(p) || static_cast<Monster*>(p)->angry ||
+          static_cast<Monster*>(p)->asleep || p->pos.z != 0 || rl_dist(p->pos, l) > see ||
+          faction_at(p->pos) != it->second) continue;
+      if (map->senses(p->pos, l, see, SENSE_SIGHT)) finder = p;
+    }
+    if (!finder) { it++; continue; }
+    int fac = it->second;
+    int s = settlement_at(l);
+    std::string where = (s >= 0 && s < worldmap->history.settlements.size()) ?
+                        worldmap->history.settlements[s].name : worldmap->history.factions[fac].name;
+    change_standing(fac, -6, true);
+    if (player->pos.z == 0 && player_sees(finder->pos)) {
+      add_msg("<c=ltred>%s finds the hole dug in the ground there.<c=/>",
+              capitalize(finder->get_name_to_player()).c_str());
+    } else {
+      add_msg("<c=ltred>Word goes round %s: someone has been digging there.<c=/>", where.c_str());
+    }
+    dig_marks.erase(it++);
+  }
 }

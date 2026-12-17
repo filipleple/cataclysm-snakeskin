@@ -1045,6 +1045,17 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   stairs; beds and a table over homes, a loft of crates over a storeroom (2+ crates below).
   Windstead (343): 6 upper rooms. Upstairs, open air shows the level below faded (tiles.cpp
   pass 1, `below_cell`: 3/4 to grey, 62% bright; remembered 40%).
+- Digging on their ground (2026-12-17): any `digging`/`earthworks` construction at z >= 0 on
+  a living settlement's property (`Game::digging_work`) is witness-checked every turn like a
+  lock (`crime_dig` in `property_crime`: -15 -8, damage grudge, "X catches you digging. \"What
+  are you digging there? Get away from that!\"", `provoke_islanders`); work under the ground
+  never is. Holes you leave on their ground (steps dug down, pits, steps or a hole broken up
+  from below) go in `dig_marks` (abs tile -> faction; optional save block `DIGMARKS` after
+  PHOTOS); `dig_marks_tick` (every 10 turns) - the first awake islander of theirs who sees
+  one (15 tiles by day, 6 at night): -6 standing, "X finds the hole dug in the ground there."
+  or, if you don't see it, "Word goes round <place>: someone has been digging there."; a
+  filled-in one is dropped. So a raid starts outside their land. Seed 4 Quarantine: caught
+  at once by day and at 2 AM in the harbor (guards are awake). Test `{digmark:dx,dy}`.
 - Hand-drawn ground (tiles.cpp, the tileset has no soil sprite - `packed earth` was `t_rock`
   and read as stone blocks): `draw_earth` (brown mottle, pebbles and clods from world-position
   noise via `TILE_AT`, so it runs on across tiles; a dark rim and lighter lip on any face toward

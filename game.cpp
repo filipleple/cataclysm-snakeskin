@@ -32,6 +32,7 @@ Game::Game()
   live_events = 0;
   crime_grave = false;
   crime_lock = false;
+  crime_dig = false;
   crime_colours = false;
   at_helm = false;
   steer_hx = steer_hy = 0;
@@ -564,7 +565,7 @@ bool Game::main_loop()
     return false; // This terminates the game
   }
 // Snakeskin: deadlines, harbor arrivals, weather and things at sea
-  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); }
+  { Perf_timer pt(PERF_CONTRACTS); check_contracts(); season_tick(); burials_tick(); dig_marks_tick(); }
   { Perf_timer pt(PERF_SEA); sea_update(); }
   { Perf_timer pt(PERF_SHIPS); ships_tick(); }      // Snakeskin: ships about their business
   {
@@ -1373,6 +1374,16 @@ void Game::handle_player_activity()
       property_crime_grave(work.target)) {     // caught at it
     player->activity = Player_activity();
     return;
+  }
+  if (act->type == PLAYER_ACTIVITY_WORK && work.kind == WORK_BUILD &&
+      work.target.z >= 0 && digging_work()) {
+    crime_dig = true;                          // Snakeskin: caught digging their ground
+    Entity* w = property_crime(work.target, GRUDGE_DAMAGE);
+    crime_dig = false;
+    if (w) {
+      player->activity = Player_activity();
+      return;
+    }
   }
   if (act->type == PLAYER_ACTIVITY_WORK && work.kind == WORK_LOCKPICK) {
     crime_lock = true;                         // Snakeskin: caught at their lock
@@ -4205,6 +4216,14 @@ Entity* Game::property_crime(Tripoint where, int kind)
     standing[fac] = std::min(standing[fac] - 25, -40);
     add_msg("<c=ltred>%s sees you at the colours of %s. \"Get that one!\"<c=/>", who.c_str(),
             worldmap->history.factions[fac].name.c_str());
+    provoke_islanders(witness->pos);
+    return witness;
+  }
+  if (crime_dig) {
+// Digging up their streets: they want to know why, and won't wait to hear it
+    change_standing(fac, -8, true);
+    add_msg("<c=ltred>%s catches you digging. \"What are you digging there? Get away from that!\"<c=/>",
+            who.c_str());
     provoke_islanders(witness->pos);
     return witness;
   }
