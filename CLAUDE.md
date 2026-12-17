@@ -1508,6 +1508,14 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   wall tiles right beside that window (the wall is thin), else an angled look in showed the
   wall's own inside face. Furniture slabs: edged boxes; shelves/racks: boards with goods.
   No rain inside a room seen from outside, none indoors except past the glass.
+- Levels (2026-12-17): below ground (`under`, z < 0) a photo always uses the flash, has no
+  sky, sun or weather (cells past the flash are black), and every tile has a ceiling of earth
+  (z -1, brown) or rock (z -2, grey). Packed earth, roots, buried stone, solid rock, veins and
+  seams are `tex` 6 (lumps, grit, pebbles; veins glint) instead of laid stone blocks. Upstairs,
+  ground rows that land on open air (`TF_OPEN_SPACE`) are recast a storey lower (eye + WALL) on
+  the level below: floors as usual, walls/roofs `#`, trees `%`, slightly dimmed. Upper floors'
+  own walls/windows/ceilings worked already. `{deep:..}` now stands you on the nearest open
+  tile to the camp's middle (call it twice: the first only moves the map).
 - Debug: `{raydbg:col}` logs what that screen column's ray meets and the column's cells;
   `{names:r}` logs terrain names within r of you.
 - Test commands: `{photo:name}` takes one and screenshots it, `{face:dx,dy}`, `{mon:name,dx,dy}`

@@ -498,7 +498,19 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     if (got.x >= 0) {
       debug_teleport_quiet(got);
       Tripoint l = to_local(Tripoint(got.x * SUBMAP_SIZE + 12, got.y * SUBMAP_SIZE + 10, 0));
-      if (kind > 1 && map->move_cost(l) > 0) player->pos = l;   // over the camp's middle
+      for (int r = 0; kind > 1 && r <= 4; r++) {                 // over the camp's middle
+        bool done = false;
+        for (int dx = -r; dx <= r && !done; dx++) {
+          for (int dy = -r; dy <= r && !done; dy++) {
+            Tripoint q(l.x + dx, l.y + dy, 0);
+            if (std::max(abs(dx), abs(dy)) == r && map->move_cost(q) > 0 && !entities.entity_at(q)) {
+              player->pos = q;
+              done = true;
+            }
+          }
+        }
+        if (done) break;
+      }
     }
     script_note("deep: " + std::to_string(n) + " " + arg + " in the world, nearest " +
                 std::to_string(bd) + " lg at " + std::to_string(got.x) + "," + std::to_string(got.y));

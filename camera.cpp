@@ -586,7 +586,14 @@ Tile_look classify(Tile* t)
   if (!structure && (has(n, "shel") || has(n, "rack") || has(n, "bookcase"))) L.tex = 5;
   else if (!structure && L.indoors) L.tex = 4;
   else if (has(n, "wood") || has(n, "log") || has(n, "plank") || has(n, "door") || has(n, "stockade")) L.tex = 1;
-  else if (has(n, "stone") || n == "boulder") L.tex = 2;
+  else if (has(n, "packed earth") || has(n, "root-bound") || n == "buried stone" ||
+           n == "solid rock" || has(n, "vein") || has(n, "seam") || has(n, "gem pocket")) {
+    L.tex = 6;                                  // Snakeskin: bare earth or rock, not masonry
+    if (has(n, "earth")) L.rgb = 0x7A5634;
+    else if (n == "buried stone") L.rgb = 0x8A7A68;
+    else if (n == "solid rock") L.rgb = 0x6E6B64;
+  }
+  else if (has(n, "stone") || n == "boulder" || has(n, "rock")) L.tex = 2;
   else if (has(n, "brick") || has(n, "concrete") || has(n, "wall")) L.tex = 3;
   L.stops = L.h > EYE + 0.1f && ter->has_flag(TF_OPAQUE);
   if (n == "window frame") L.stops = false;
@@ -636,6 +643,15 @@ Photo Game::render_photo()
   Tile* here = map->get_tile(player->pos);
   bool inside = here && here->terrain && here->terrain->has_flag(TF_INDOORS);
   bool flash = night;
+// Snakeskin: below ground there's no sky, no weather and no daylight - the flash
+// lights what's near and rock or earth hangs overhead
+  bool under = z < 0;
+  if (under) {
+    flash = night = true;
+    w_clear = w_cloudy = w_fog = w_rain = w_snow = overcast = false;
+    dusk = 0;
+    inside = true;
+  }
   bool winter = time.get_season() == SEASON_WINTER;
   int seed = time.get_turn();
   float V = std::max(3, std::min(22, get_light_level()));
@@ -996,6 +1012,17 @@ Photo Game::render_photo()
       if (tx < 0 || ty < 0 || tx >= MAPW || ty >= MAPW) continue;
       Tripoint tp(tx, ty, z);
       Tile* t = map->get_tile(tp);
+      bool dropped = false;
+      if (z > 0 && t && t->terrain && t->terrain->has_flag(TF_OPEN_SPACE)) {
+// Snakeskin: past the edge of the floor, the level below - a storey further down
+        rd = KP * (EYE + WALL) / (r - hz + 0.5f);
+        wxp = camx + rd * rx; wyp = camy + rd * ry;
+        tx = (int)floor(wxp); ty = (int)floor(wyp);
+        if (tx < 0 || ty < 0 || tx >= MAPW || ty >= MAPW) continue;
+        tp = Tripoint(tx, ty, z - 1);
+        t = map->get_tile(tp);
+        dropped = true;
+      }
       Tile_look tl = classify(t);
       bool distant = rd > 9;
       unsigned char ch = tl.ch;
@@ -1032,6 +1059,11 @@ Photo Game::render_photo()
         col = h01(r, c, 4) < 0.5f ? 0xEF9F27 : 0xFAC775;
       }
       if (tl.indoors && !inside) col = mixc(col, BG, 0.35f);   // a room seen from outside is dimmer
+      if (dropped) {
+        if (tl.kind == T_TREE) { ch = '%'; col = (t && t->terrain) ? nc_rgb(t->terrain->sym.fg) : 0x639922; }
+        else if (tl.kind != T_FLOOR) ch = '#';                   // roofs and walls below
+        col = mixc(col, BG, 0.2f);
+      }
       if ((winter || w_snow) && !tl.water && !tl.indoors && !deck && h01(r, c, 4) < 0.55f) {
         col = mixc(col, 0xF1EFE8, 0.7f);
       }
@@ -1047,13 +1079,20 @@ Photo Game::render_photo()
         Tile* t = map->get_tile(tx, ty, z);
         if (!t || !t->terrain) continue;
         const std::string &tn = t->terrain->name;
-        bool roofed = t->terrain->has_flag(TF_INDOORS) ||
+        bool roofed = under || t->terrain->has_flag(TF_INDOORS) ||
                       ((has(tn, "wall") || tn == "window" || has(tn, "door")) && !has(tn, "stone wall") &&
                        !has(tn, "fence") && t->terrain->height >= 100);
         if (!roofed) continue;
         Cell &k = CELL(r, c);
-        k.ch = ((int)floor((camx + rd * rx) * 2) % 2) ? '-' : '=';
-        k.fg = mixc(0x854F0B, BG, std::min(0.7f, rd / 16 + (inside ? 0 : 0.15f)));
+        if (under) {                                // the earth or rock overhead
+          int w = (((int)floor((camx + rd * rx) * 3)) * 7 + (int)floor((camy + rd * ry) * 3)) % 5;
+          if (w < 0) w += 5;
+          k.ch = w == 0 ? ':' : w == 1 ? ',' : '.';
+          k.fg = mixc(z == -1 ? 0x8A6440 : 0x888780, BG, std::min(0.7f, rd / 16));
+        } else {
+          k.ch = ((int)floor((camx + rd * rx) * 2) % 2) ? '-' : '=';
+          k.fg = mixc(0x854F0B, BG, std::min(0.7f, rd / 16 + (inside ? 0 : 0.15f)));
+        }
         k.bg = BG; k.d = rd; k.sky = false;
       }
     }
@@ -1110,6 +1149,15 @@ Photo Game::render_photo()
           bool edge = hv > 0.9f || s.u < 0.07f || s.u > 0.93f;
           ch = edge ? GL_FULL : GL_MED;
           if (!edge) col = mixc(base, BG, 0.3f);
+        } else if (s.tl.tex == 6) {                          // dug earth, bare rock: lumps and grit
+          int gx = (int)floor(s.u * 7), gy = (int)floor(hv * 11);
+          float v = h01(gx + s.side * 31, gy, 15), v2 = h01(gx, gy + 17, 16);
+          if (v < 0.14f)      { ch = GL_MED; col = mixc(base, BG, 0.45f); }     // hollows
+          else if (v < 0.24f) { ch = ':'; col = mixc(base, 0xF1EFE8, 0.25f); }  // grit
+          else if (v < 0.28f) { ch = 'o'; col = s.tl.rgb == 0x7A5634 ? 0x9C968C : mixc(base, 0xF1EFE8, 0.35f); }
+          else { ch = GL_FULL; col = mixc(base, v2 < 0.5f ? BG : 0xF1EFE8, v2 < 0.5f ? 0.18f * v2 : 0.08f); }
+          if (s.tl.rgb != 0x7A5634 && s.tl.rgb != 0x8A7A68 && s.tl.rgb != 0x6E6B64 &&
+              h01(gx, gy, 18) < 0.3f) { ch = '*'; col = mixc(s.tl.rgb, 0xF1EFE8, 0.2f); }  // a vein's glint
         } else if (s.tl.tex == 1 && fmod(hv * 7.0f, 1.0f) < 0.12f) {
           col = mixc(base, BG, 0.45f);                       // board seams
         } else if (s.tl.tex >= 2) {
@@ -1281,6 +1329,10 @@ Photo Game::render_photo()
   for (int r = 0; r < PH; r++) {
     for (int c = 0; c < PW; c++) {
       Cell &k = CELL(r, c);
+      if (under && k.d >= INF) {                    // no sky down here: dark past the flash
+        k.ch = ' '; k.fg = BG; k.bg = BG; k.part = false; k.spr = false;
+        continue;
+      }
       if (k.d >= INF) continue;
       if (flash && k.d < (w_fog ? 2.6f : FLASH_REACH)) continue;
       if (k.d > V) {
