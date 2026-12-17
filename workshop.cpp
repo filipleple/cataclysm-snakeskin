@@ -614,7 +614,9 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     std::string bn = below && below->terrain ? below->terrain->name : "";
     if (bn != "packed earth" && bn != "solid rock" && bn != "earth floor" &&
         bn != "rock floor") {
-      why = "You can't dig down there.";
+      why = bn == "buried stone" ? "A stone lies just under the ground there." :
+            bn == "root-bound earth" ? "Roots - too thick to dig down through." :
+                                       "You can't dig down there.";
       return false;
     }
     if (dig_floods(foot)) {
@@ -1178,6 +1180,10 @@ void Game::break_through_above(Tripoint p)
   if (!t || kind == 0) return;
   Terrain* steps = TERRAIN.lookup_name("dug steps down");
   Terrain* hole = TERRAIN.lookup_name("hole in the floor");
+// the steps first, so what falls has somewhere to land
+  Tile* here = map->get_tile(p);
+  Terrain* steps_up = TERRAIN.lookup_name("dug steps up");
+  if (here && steps_up) here->set_terrain(steps_up);
   std::vector<Item>* up = map->items_at(above);
   int fell = 0;
   if (up) {

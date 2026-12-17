@@ -1029,6 +1029,12 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   Items that fell are on your square below - picking them up there has no witness on your
   level. Verified by script: tunnel under Windstead's locked gun shop and up through its floor;
   a crate's goods fell; a tree and a gun rack refused; a guard on the street saw the crate go.
+  Harbor warehouse raid (seed 4, Quarantine, by day): steps down outside, two squares of
+  tunnel under the wall, steps up into a stocked crate - its goods land on the steps (the
+  square becomes steps before anything falls), picked up below unseen, `<` into the locked
+  storeroom. Every harbor now builds its storeroom first (`randomize_port` step 4: b == 0 is
+  a warehouse; big harbors used to spend every slot on homes). Dig-down refusals name a
+  buried stone or roots below.
 - Upper floors at harbors and villages (port_gen.cpp `maybe_upstairs`, map.cpp
   `generate_upper_floors`): a building gets `stairs up` in a clear inside corner at
   `upper_chance(pop)` % (none under 120 people, 8% + 1 per 7 people over that, max 65%); not
@@ -1038,7 +1044,9 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   stairs; beds and a table over homes, a loft of crates over a storeroom (2+ crates below).
   Windstead (343): 6 upper rooms. Upstairs, open air shows the level below faded (tiles.cpp
   pass 1, `below_cell`: 3/4 to grey, 62% bright; remembered 40%).
-- Test commands: `{build:job name,dx,dy}` starts a construction as the menu does (logs why
+- Test commands: `{raidplan:r}` (a stocked crate behind a locked door with dry, plain earth
+  2 and 3 squares north of it; stands you 2 north), `{tile:dx,dy,dz}` (terrain there),
+  `{build:job name,dx,dy}` starts a construction as the menu does (logs why
   not), `{deep:mine|camp|alive}` goes to the nearest one (camps: you stand over the middle;
   `{digdown:0}` twice lands you in it).
 

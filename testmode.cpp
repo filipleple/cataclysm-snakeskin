@@ -878,6 +878,14 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
     draw_emblem_gallery(4, 4, gk > 0 ? gk : 3, gc);
     script_shot("emblems");
   }
+  if (cmd == "tile" && player) {         // {tile:dx,dy,dz}: what's there
+    int a1 = 0, a2 = 0, a3 = 0;
+    sscanf(arg.c_str(), "%d,%d,%d", &a1, &a2, &a3);
+    Tripoint q(player->pos.x + a1, player->pos.y + a2, player->pos.z + a3);
+    Tile* t = map->get_tile(q);
+    script_note("tile " + arg + ": " + (t && t->terrain ? t->terrain->name : std::string("NULL")) +
+                (t && t->furniture.is_real() ? " + " + t->furniture.get_name() : ""));
+  }
   if (cmd == "build" && player) {        // {build:dig steps up,1,0}: as the menu would
     std::vector<std::string> a;
     std::stringstream as(arg);
@@ -959,6 +967,102 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       add_msg("(test) You're at %d,%d.", to.x, to.y);
       const char* keys[3][3] = { { "y", "h", "b" }, { "k", ".", "j" }, { "u", "l", "n" } };
       script_note(std::string("survey: the door is ") + keys[door.x - to.x + 1][door.y - to.y + 1]);
+    }
+  }
+// {raidplan:r}: the nearest crate with goods inside a room behind a locked
+// door; stands you on the nearest clear ground outside (not by water) where
+// steps down could be dug, within 9 of it, and logs the crate's offset
+  if (cmd == "raidplan" && player) {
+    int r = std::max(5, atoi(arg.c_str()));
+    Tripoint me = player->pos, crate(-1, -1, 0), stand(-1, -1, 0);
+    std::vector<Tripoint> crates_found;
+    for (int dx = -r; dx <= r; dx++) {
+      for (int dy = -r; dy <= r; dy++) {
+        Tripoint d(me.x + dx, me.y + dy, me.z);
+        Tile* t = map->get_tile(d);
+        if (!t || !t->terrain || t->terrain->name != "locked door") continue;
+// the room behind it
+        std::set<std::pair<int,int> > seen;
+        std::vector<Tripoint> todo;
+        for (int k = 0; k < 4; k++) {
+          Tripoint s2(d.x + (k == 0) - (k == 1), d.y + (k == 2) - (k == 3), d.z);
+          if (map->has_flag(TF_INDOORS, s2)) todo.push_back(s2);
+        }
+        while (!todo.empty() && seen.size() < 200) {
+          Tripoint q = todo.back();
+          todo.pop_back();
+          if (seen.count(std::make_pair(q.x, q.y))) continue;
+          seen.insert(std::make_pair(q.x, q.y));
+          Tile* qt = map->get_tile(q);
+          if (!qt || !qt->terrain) continue;
+          std::string n = qt->terrain->name;
+          if (n.find("wall") != std::string::npos || n.find("door") != std::string::npos ||
+              n.find("window") != std::string::npos) continue;
+          if (qt->furniture.is_real() && qt->furniture.get_name().find("crate") != std::string::npos &&
+              !qt->items.empty()) {
+            crates_found.push_back(q);
+          }
+          for (int k = 0; k < 4; k++) {
+            todo.push_back(Tripoint(q.x + (k == 0) - (k == 1), q.y + (k == 2) - (k == 3), q.z));
+          }
+        }
+      }
+    }
+    for (int ci = 0; ci < crates_found.size() && stand.x < 0; ci++) {
+      crate = crates_found[ci];
+      for (int dx = -9; dx <= 9; dx++) {
+        for (int dy = -9; dy <= 9; dy++) {
+          Tripoint q(crate.x + dx, crate.y + dy, crate.z);
+          Tile* qt = map->get_tile(q);
+          if (dx != 0 || dy != -2) continue;     // straight north of the crate, 2 off
+          if (!qt || !qt->terrain || qt->furniture.is_real() || !qt->items.empty()) continue;
+          if (map->has_flag(TF_INDOORS, q) || !map->has_flag(TF_FLOOR, q) ||
+              map->move_cost(q) == 0 || map->has_flag(TF_WATER, q) ||
+              map->has_flag(TF_STAIRS_UP, q) || map->has_flag(TF_STAIRS_DOWN, q)) continue;
+          bool wet = false;
+          for (int a2 = -1; a2 <= 1; a2++) {
+            for (int b2 = -1; b2 <= 1; b2++) {
+              if (map->has_flag(TF_WATER, q.x + a2, q.y + b2, q.z)) wet = true;
+            }
+          }
+          Tripoint q2(q.x, q.y - 1, q.z);         // and the square north of that to dig down
+          Tile* q2t = map->get_tile(q2);
+          if (!q2t || q2t->furniture.is_real() || !q2t->items.empty() ||
+              map->has_flag(TF_INDOORS, q2) || !map->has_flag(TF_FLOOR, q2) ||
+              map->move_cost(q2) == 0) continue;
+          for (int a2 = -1; a2 <= 1; a2++) {
+            for (int b2 = -2; b2 <= 1; b2++) {
+              if (map->has_flag(TF_WATER, q.x + a2, q.y + b2, q.z)) wet = true;
+            }
+          }
+          for (int k = -1; k <= 1; k++) {        // plain earth along the tunnel
+            if (map->get_name(q.x, q.y + k, q.z - 1) != "packed earth") wet = true;
+          }
+          if (wet || dig_floods(Tripoint(q.x, q.y, q.z - 1)) ||
+              dig_floods(Tripoint(q2.x, q2.y, q.z - 1))) continue;
+          stand = q;
+        }
+      }
+    }
+    if (crates_found.empty() || stand.x < 0) {
+      script_note("raidplan: " + std::to_string(crates_found.size()) +
+                  " stocked crates behind locked doors, none 2 south of dry ground");
+    } else {
+      std::stringstream ss;
+      Tile* ct = map->get_tile(crate);
+      ss << "raidplan: crate (" << ct->furniture.get_name() << ") with";
+      for (int i = 0; i < ct->items.size(); i++) ss << " [" << ct->items[i].get_name() << "]";
+      ss << ", owner faction " << property_owner(crate);
+      if (stand.x >= 0) {
+        aboard = at_helm = false;
+        player->pos = stand;
+        ss << "; you stand at offset " << (stand.x - crate.x) << "," << (stand.y - crate.y) <<
+              " from it (crate at dx " << (crate.x - stand.x) << " dy " << (crate.y - stand.y) << ")";
+      } else {
+        ss << "; no dry ground to dig from within 9";
+      }
+      script_note(ss.str());
+      draw_all();
     }
   }
 // {reach:from=to}: can your boat get from harbor `from` to harbor `to` (name prefixes)?

@@ -767,13 +767,14 @@ void Submap::randomize_port(World_terrain* terrain[5])
       churchyard(c, office_door, h.present_year - h.settlements[sid].founded, false);
     }
   }
-// 4. More buildings: warehouse, house, shed.  Snakeskin: homes for the
+// 4. More buildings: warehouse, house, shed.  Snakeskin: always a storeroom
+// (first, while there's room), then homes for the
 // people who live here - a harbor with no village round it was two huts for
 // ninety people
   int homes = std::min(5, pop / 30);
   int more = rng(1, 3) + homes;
   for (int b = 0; b < more; b++) {
-    int kind = (b < homes) ? 1 : rng(0, 2);
+    int kind = (b == 0) ? 0 : (b <= homes) ? 1 : rng(0, 2);   // a storeroom first
     int w = kind == 0 ? rng(7, 9) : kind == 1 ? rng(5, 7) : rng(4, 5);
     int h = kind == 0 ? rng(5, 7) : kind == 1 ? rng(4, 6) : rng(4, 5);
     int x, y;
