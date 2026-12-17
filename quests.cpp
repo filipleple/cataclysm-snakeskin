@@ -866,6 +866,7 @@ void Game::finish_quest(int i)
 void Game::pay_quest(const Quest &q, const std::string &line)
 {
   History &h = worldmap->history;
+  player->practice_skill(SKILL_SPEECH, 4 + q.xp / 20);    // Snakeskin: settling up trains it
   if (q.target_place == -2 && boat.exists && boat.cls != BOAT_RAFT) {
     cash += 150;                          // you found a boat yourself: money instead
     change_standing(q.faction, q.standing, false);

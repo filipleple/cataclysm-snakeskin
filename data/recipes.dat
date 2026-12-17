@@ -964,6 +964,17 @@ recipe: fishing net
   component: rag 4 | cordage 4
 done
 
+recipe: flashlight
+  category: basics
+  result: flashlight 1
+  time: 30
+  skill: electronics 1
+  quality: screwing 1
+  component: data cable 1
+  component: scrap metal 1
+  component: glass bottle 1 | plastic bottle 1 | pane of glass 1
+done
+
 recipe: deck lantern
   category: boat
   result: deck lantern 1

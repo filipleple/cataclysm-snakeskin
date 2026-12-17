@@ -479,6 +479,9 @@ void Game::script_command(const std::string &cmd, const std::string &arg)
       Tile* t = map->get_tile((*it)->pos);
       ss << " " << (*it)->pos.x << "," << (*it)->pos.y << "," << (*it)->pos.z << "(" <<
             (t && t->terrain ? t->terrain->name : "unloaded") << ")";
+      if ((*it)->is_monster()) {
+        ss << " hp " << static_cast<Monster*>(*it)->current_hp;
+      }
     }
     script_note(ss.str());
   }

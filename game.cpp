@@ -33,6 +33,7 @@ Game::Game()
   crime_grave = false;
   crime_lock = false;
   crime_dig = false;
+  last_throw_turn = -1;
   crime_colours = false;
   at_helm = false;
   steer_hx = steer_hy = 0;
@@ -1036,7 +1037,7 @@ there.<c=/>", map->get_name(player->pos).c_str());
         add_msg("Never mind.");
       } else {
         int x = player->pos.x, y = player->pos.y,
-            range = player->weapon.get_fired_attack().range;
+            range = it.get_thrown_attack(player).range;  // Snakeskin: was the wielded gun's range (0 bare-handed)
         Tripoint target = target_selector(x, y, range, true, true);
         if (target.x == -1) { // We canceled
           add_msg("Never mind.");
@@ -1048,6 +1049,9 @@ there.<c=/>", map->get_name(player->pos).c_str());
           }
           player->remove_item_uid(it.get_uid(), 1);
           Ranged_attack att = player->throw_item(it);
+          player->action_points -= att.speed;   // Snakeskin: throwing was free
+          last_throw_turn = time.get_turn();     // Snakeskin: a kill now counts for Throwing
+          player->practice_skill(SKILL_THROWING, 1);
           launch_projectile(player, it, att, player->pos, target);
         }
       }
@@ -1294,6 +1298,10 @@ void Game::kill_practice(Monster* mon)
 {
   if (!mon || (mon->type && mon->type->name == "merchant lugger")) return;
   int pts = std::max(3, std::min(30, mon->max_hp / 6));
+  if (last_throw_turn == time.get_turn()) {  // Snakeskin: brought down by something thrown
+    player->practice_skill(SKILL_THROWING, pts);
+    return;
+  }
   Item &w = player->weapon;
   if (!w.is_real() || !w.get_type()) {
     player->practice_skill(SKILL_UNARMED, pts);
@@ -1564,6 +1572,13 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
 // Set up some nouns and verbs for messages (far below)
   std::string shooter_name, verb = "shoot", miss_verb = "miss",
               graze_verb = "graze";
+// Snakeskin: a thrown thing (a real item that isn't a gun) hits, and all of its
+// damage counts - the old code only ever counted pierce, so a rock did 0
+  bool thrown = (shooter && it.is_real() &&
+                 it.get_item_class() != ITEM_CLASS_LAUNCHER);
+  if (thrown) {
+    verb = "hit";
+  }
   if (shooter) {
     shooter_name = shooter->get_name_to_player();
     verb = shooter->conjugate(verb);
@@ -1587,7 +1602,7 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
   int retarget_range = 0;
   if (attack.rounds < 1) {
     attack.rounds = 1;
-  } else if (it.is_real()) {
+  } else if (it.is_real() && it.get_item_class() == ITEM_CLASS_LAUNCHER) {
 /* If we're firing a multiple-round weapon, and we kill our original target or
  * wind up targeting a space without a monster in it, we can re-target to a
  * nearby monster between rounds.  The range of this retargeting is dependent
@@ -1769,6 +1784,10 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
               Damage_set dam = attack.roll_damage(hit_type);
 
               total_damage[entity_index] += dam.get_damage(DAMAGE_PIERCE);
+              if (thrown) {
+                total_damage[entity_index] += dam.get_damage(DAMAGE_BASH) +
+                                              dam.get_damage(DAMAGE_CUT);
+              }
               if (hit_type > best_hit[entity_index]) {
                 best_hit[entity_index] = hit_type;
               }
@@ -1867,8 +1886,9 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
 // Snakeskin: armour (and the round's penetration) first, so the message says
 // what got through
           if (entity_hit->is_player()) {
-            hit_armor_divisor = std::max(1, attack.armor_divisor[DAMAGE_PIERCE]);
-            entity_hit->absorb_damage(DAMAGE_PIERCE, dam, part_hit);
+            hit_armor_divisor = (thrown ? 10 :   // a thrown thing: plain armour
+                                 std::max(1, attack.armor_divisor[DAMAGE_PIERCE]));
+            entity_hit->absorb_damage(thrown ? DAMAGE_BASH : DAMAGE_PIERCE, dam, part_hit);
             hit_armor_divisor = 10;
           }
 // Snakeskin: incendiary rounds burn as well (armour doesn't help)
@@ -1907,8 +1927,10 @@ void Game::launch_projectile(Entity* shooter, Item it, Ranged_attack attack,
             entity_hit->take_damage_no_armor(DAMAGE_PIERCE, dam - burn, shooter_name, part_hit);
           } else {
 // Snakeskin: the round's penetration counts against their armour too
-            hit_armor_divisor = std::max(1, attack.armor_divisor[DAMAGE_PIERCE]);
-            entity_hit->take_damage(DAMAGE_PIERCE, dam - burn, shooter_name, part_hit);
+            hit_armor_divisor = (thrown ? 10 :   // a thrown thing: plain armour
+                                 std::max(1, attack.armor_divisor[DAMAGE_PIERCE]));
+            entity_hit->take_damage(thrown ? DAMAGE_BASH : DAMAGE_PIERCE, dam - burn,
+                                    shooter_name, part_hit);
             hit_armor_divisor = 10;
           }
           if (burn > 0 && !entity_hit->dead) {

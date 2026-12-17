@@ -611,7 +611,8 @@ public:
   bool pick_lock(Tripoint door);             // e on a locked door
   void finish_pick_lock();
   bool crime_lock;                           // property_crime: you're at their lock
-  bool crime_dig;                            // property_crime: you're digging their ground
+  bool crime_dig;
+  int last_throw_turn;                       // Snakeskin: a kill this turn was thrown                            // property_crime: you're digging their ground
   std::map<Point, int, Pointcomp> dig_marks; // Snakeskin: holes you left in their ground (abs) -> faction
   bool digging_work();                       // workshop.cpp: the work is digging at the surface
   void mark_dug(Tripoint local);             // a hole of yours on their ground, to be found

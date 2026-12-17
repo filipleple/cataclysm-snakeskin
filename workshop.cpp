@@ -573,6 +573,15 @@ bool Game::site_ok(const Job &job, Tripoint p, std::string &why)
     }
     return true;
   }
+  if (job.needs == "appliance") {             // Snakeskin: wiring to strip out
+    std::string ter = t->terrain ? t->terrain->name : "";
+    if (ter != "fridge" && ter != "display fridge" && ter != "broken display fridge" &&
+        ter != "snack machine" && ter != "broken snack machine" && ter != "machinery") {
+      why = "That needs a fridge, a vending machine or machinery.";
+      return false;
+    }
+    return true;
+  }
   if (job.needs == "wood_furniture") {
     std::string f = t->furniture.is_real() ? t->furniture.get_name() : "";
     if (f != "crate" && f != "tall crate" && f != "table" && f != "wood chair" &&
@@ -787,6 +796,7 @@ int Game::job_menu(const std::string &title, std::vector<Job> &jobs)
                          j.needs == "tree" ? "on a tree" :
                          j.needs == "wood_wall" ? "on a wooden wall or fence" :
                          j.needs == "wood_furniture" ? "on wooden furniture" :
+                         j.needs == "appliance" ? "on a fridge or machine" :
                          j.needs == "shallows" ? "in shallow water" :
                          j.needs == "window_frame" ? "in a window frame" :
                          j.needs == "door" ? "on a door" :
@@ -1369,6 +1379,9 @@ void Game::finish_part_work(bool install)
     boat.recompute();
     add_msg("<c=ltgreen>You fit the %s.<c=/>", pd->name);
     player->practice_skill(SKILL_MECHANICS, 6 + pd->minutes / 5);
+    if (std::string(pd->id) == "motor" || std::string(pd->id) == "lantern") {
+      player->practice_skill(SKILL_ELECTRONICS, 4 + pd->minutes / 10);   // wiring it in
+    }
   } else {
     if (boat.deck[work.cell] != pd->id) return;
     boat.deck[work.cell] = "";

@@ -481,6 +481,16 @@ construction: pull up floorboards
   yields: wood plank 2 | nails 6
 done
 
+construction: strip out the wiring
+  category: salvage
+  time: 45
+  quality: screwing 1
+  needs: appliance
+  terrain: floor
+  practice: electronics
+  yields: data cable 2 | scrap metal 3
+done
+
 construction: break up wooden furniture
   category: salvage
   time: 20

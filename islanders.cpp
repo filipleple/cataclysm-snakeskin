@@ -634,6 +634,7 @@ void Game::ask_about_self(Entity* ent)
   int st = get_standing(fac);
   if (st < 0) refuse += 20;
   else if (st >= 40) refuse /= 2;
+  player->practice_skill(SKILL_SPEECH, rng(1, 100) <= refuse ? 1 : 2);   // Snakeskin: talk trains it
   if (rng(1, 100) <= refuse) {
     std::vector<std::string> v;
     switch (type) {

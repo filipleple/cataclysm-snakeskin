@@ -751,7 +751,19 @@ un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Sh
   `plants_picked`): 25% + 12%/level (max 90) for 1-2 `wild herbs` (+1 at 3 and 6), practice 2.
   Recipes (medicine): `herbal remedy` (3 herbs + water, boiling 1, near fire, botany 1:
   painkill_mild 450) and `herbal poultice` (2 herbs + rag, botany 2: heal 2-9, like bandages).
-  Still no practice for Speech, Throwing or Electronics (only XP via K).
+- Speech, Throwing, Electronics (2026-12-17): asking about themselves (`ask_about_self`)
+  Speech 2 (1 when the roll would refuse), handing in any job (`pay_quest`) 4 + xp/20, tribute
+  paid 4; every throw Throwing 1, and a kill the turn you threw (`last_throw_turn`) goes to
+  Throwing in `kill_practice`; fitting a motor or lantern Electronics 4 + minutes/10, the
+  construction `strip out the wiring` (salvage, screwing 1, `needs: appliance` = fridges,
+  snack machines, machinery; 45 min) gives 2 data cable + 3 scrap metal and trains
+  Electronics, and recipe `flashlight` (basics, electronics 1) uses a data cable.
+- Throwing was broken from Cataclysm II (fixed 2026-12-17): `launch_projectile` read a thrown
+  item as a launcher (crash), the aim range was the wielded gun's (0 bare-handed: everything
+  landed at your feet), only pierce damage counted (rocks did 0), armour got the round's pierce
+  divisor (1 = x10 armour), and a throw cost no AP (endless throws in one turn, the dead kept
+  standing). Now thrown things hit (verb "hit") for all their damage as bash against plain
+  armour and cost the attack's speed (a rock ~75 AP). `{who:name}` logs monster HP.
 - Hunger/thirst can kill (`Player::natural_healing`, player.cpp): thirst >= 360 (36 h dry)
   costs 1 torso HP / 30 min, hunger >= 960 (4 days) 1 / hour; torso 0 = "killed by thirst" /
   "starvation" (~3.5 / ~8 days in all). Healing stops at thirst 240 / hunger 480. Verified by

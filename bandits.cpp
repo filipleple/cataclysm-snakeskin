@@ -232,6 +232,7 @@ std::string Game::demand_tribute(int s)
   }
   int pay = 20 + st.population / 5 + fire * 5;
   cash += pay;
+  player->practice_skill(SKILL_SPEECH, 4);
   tribute_day[s] = day;
   change_standing(st.faction, -8, false);
   add_grudge(st.faction, GRUDGE_THEFT);
