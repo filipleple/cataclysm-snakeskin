@@ -1,0 +1,58 @@
+# Snakeskin in the browser: the SDL2 backend built with Emscripten into a
+# static folder (dist/) that any web server can serve.
+#
+#   source <emsdk>/emsdk_env.sh
+#   make -f Makefile.emscripten -j4        build dist/
+#   make -f Makefile.emscripten serve      build, then serve dist/ on :8000
+#   make -f Makefile.emscripten clean
+#
+# dist/index.html is the page (web/shell.html), snakeskin.js/.wasm the game,
+# snakeskin.data the data/, gfx/ and cuss/ folders.  Saves live in the
+# browser's IndexedDB (web/pre.js).
+
+ODIR = objweb
+DIST = dist
+OTHERS = -O2
+
+CXX = em++
+PORTS = -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sSDL2_IMAGE_FORMATS='["png"]'
+
+WARNINGS = -Wno-write-strings -Wno-unused-result -Wno-c++11-narrowing
+# -fsigned-char: box-drawing characters are stored as negative chars
+CFLAGS = $(OTHERS) $(WARNINGS) -fsigned-char -DSNAKESKIN_SDL $(PORTS) -MMD -MP
+
+# The game blocks in getch(); Asyncify turns those waits into returns to the
+# browser.  The stack is native-sized: some old code keeps big objects on it.
+LDFLAGS = $(OTHERS) $(PORTS) \
+	-sASYNCIFY -sASYNCIFY_STACK_SIZE=131072 \
+	-sSTACK_SIZE=8MB -sINITIAL_MEMORY=128MB -sALLOW_MEMORY_GROWTH=1 \
+	-sEXIT_RUNTIME=1 -sENVIRONMENT=web -lidbfs.js \
+	--pre-js web/pre.js --shell-file web/shell.html \
+	--preload-file data@/data --preload-file gfx@/gfx --preload-file cuss@/cuss
+
+# catacurse.cpp is the Windows backend; cuss_editor/cusstest are side tools
+SOURCES = $(filter-out cuss_editor.cpp cusstest.cpp catacurse.cpp, $(wildcard *.cpp))
+OBJS = $(patsubst %.cpp,$(ODIR)/%.o,$(SOURCES))
+ASSETS = $(shell find data gfx cuss -type f)
+
+all: $(DIST)/index.html
+
+$(DIST)/index.html: $(OBJS) web/pre.js web/shell.html $(ASSETS) | $(DIST)
+	$(CXX) -o $(DIST)/snakeskin.html $(OBJS) $(LDFLAGS)
+	mv $(DIST)/snakeskin.html $@
+
+$(ODIR)/%.o: %.cpp | $(ODIR)
+	$(CXX) $(CFLAGS) -c $< -o $@
+
+$(ODIR) $(DIST):
+	mkdir -p $@
+
+serve: all
+	cd $(DIST) && python3 -m http.server 8000
+
+clean:
+	rm -rf $(ODIR) $(DIST)
+
+.PHONY: all serve clean
+
+-include $(OBJS:.o=.d)

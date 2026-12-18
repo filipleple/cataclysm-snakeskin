@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snakeskin</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center;
+         font: 14px/1.4 monospace; color: #9a9a9a; }
+  #canvas { display: block; outline: none; background: #000; }
+  #canvas.crisp { image-rendering: pixelated; image-rendering: crisp-edges; }
+  #status { position: absolute; inset: 0; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; gap: 10px; text-align: center;
+            padding: 16px; box-sizing: border-box; }
+  #status[hidden] { display: none; }
+  #bar { width: 240px; height: 6px; border: 1px solid #555; }
+  #bar div { height: 100%; width: 0; background: #3c8; }
+  #status button { font: inherit; color: #ddd; background: #222; border: 1px solid #666;
+                   padding: 4px 14px; cursor: pointer; }
+  a { color: #6ab; }
+  #source { font-size: 11px; color: #666; }
+</style>
+</head>
+<body>
+<canvas id="canvas" width="960" height="640" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="status">
+  <div id="message">Loading Snakeskin...</div>
+  <div id="bar"><div></div></div>
+  <div id="source">Snakeskin is free software (GPLv3).
+    <a href="https://github.com/martynas23/cataclysm-snakeskin" target="_blank" rel="noreferrer">Source</a></div>
+</div>
+<script>
+  var canvas = document.getElementById("canvas");
+  var statusBox = document.getElementById("status");
+  var message = document.getElementById("message");
+  var bar = document.querySelector("#bar div");
+
+  // The 960x640 back buffer scaled to the page, aspect kept: whole numbers
+  // (crisp) when it fits at least once, else shrunk and smoothed
+  function fit() {
+    var s = Math.min(window.innerWidth / canvas.width, window.innerHeight / canvas.height);
+    if (s >= 1) s = Math.floor(s + 0.001);
+    if (!(s > 0)) s = 1;
+    var whole = Math.abs(s - Math.round(s)) < 0.001;
+    canvas.classList.toggle("crisp", whole);
+    canvas.style.width = Math.round(canvas.width * s) + "px";
+    canvas.style.height = Math.round(canvas.height * s) + "px";
+  }
+  window.addEventListener("resize", fit);
+  fit();
+
+  // Keys go to this page whenever its frame has focus; a click brings it back
+  window.addEventListener("pointerdown", function () { window.focus(); });
+
+  function show(text, done) {
+    statusBox.hidden = false;
+    message.textContent = text;
+    bar.parentNode.hidden = !!done;
+  }
+
+  var Module = {
+    canvas: canvas,
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); },
+    setStatus: function (text) {
+      if (!text) { statusBox.hidden = true; return; }
+      var m = text.match(/\((\d+(?:\.\d+)?)\/(\d+)\)/);
+      if (m) bar.style.width = (100 * m[1] / m[2]) + "%";
+      show(text.replace(/\(.*\)/, "").trim() || "Loading Snakeskin...");
+    },
+    onExit: function () {
+      Module.snakeskinSync(function () {
+        show("Snakeskin has closed. Your saves are kept in this browser.", true);
+        var again = document.createElement("button");
+        again.textContent = "Play again";
+        again.onclick = function () { location.reload(); };
+        message.appendChild(document.createElement("br"));
+        message.appendChild(again);
+      });
+    },
+    onAbort: function (what) {
+      show("Snakeskin crashed: " + what + ". Reload to start it again.", true);
+    }
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

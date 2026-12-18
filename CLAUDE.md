@@ -85,6 +85,16 @@ Last consolidated: 2026-11-28 (HEAD at time of writing: `8feb87e` + this file).
   `tools
 un.ps1 -Exe snakeskin_sdl.exe ...`; `$env:SDL_VIDEODRIVER='offscreen'` with `-Show`
   exercises the window path without a visible window.
+- Browser (WebAssembly): `Makefile.emscripten` builds the SDL2 backend with Emscripten into
+  `dist/` (index.html from `web/shell.html`, snakeskin.js/.wasm, snakeskin.data = data/ gfx/
+  cuss/ preloaded), a static folder any web server can serve. `source <emsdk>/emsdk_env.sh;
+  make -f Makefile.emscripten -j4` (`serve` target: python http.server on :8000). The
+  `__EMSCRIPTEN__` paths in catacurse_sdl.cpp: fixed 960x640 canvas (the page scales it, SDL
+  maps the mouse back), `plat_wait`/`plat_sleep` are `emscripten_sleep` (Asyncify: the blocking
+  `getch` loop hands control back to the browser), no window.cfg, no exit on SDL_QUIT, no
+  message box. Saves: `web/pre.js` mounts IDBFS on `/save` (SAVE_DIR `./save`, cwd `/`), reads it
+  before main, writes it every 5 s, on hide/pagehide and on exit. Progress since the last `S`
+  is lost if the page is closed, as on the desktop.
 - The window is resizable and maximisable (2026-11-30): `blit_to_window` (catacurse.cpp) scales the
   960x640 back buffer to the client area, aspect kept, black bars; whole-number scales use
   COLORONCOLOR (crisp), others HALFTONE. WM_PAINT and `present_screen` go through it. The size and
