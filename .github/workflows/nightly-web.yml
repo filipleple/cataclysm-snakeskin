@@ -1,0 +1,51 @@
+# Daily web build of upstream martynas23/cataclysm-snakeskin master.
+# Publishes dist/ as snakeskin-web.tar.gz on the "nightly" release of this
+# repo; the labyrinth server's cron downloads it from there and deploys it.
+# dist/VERSION holds the upstream commit the build came from.
+name: nightly-web
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: emscripten/emsdk:7.0.5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: martynas23/cataclysm-snakeskin
+          ref: master
+      - name: Build
+        run: make -f Makefile.emscripten -j"$(nproc)"
+      - name: Package
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git rev-parse HEAD > dist/VERSION
+          tar czf snakeskin-web.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snakeskin-web
+          path: snakeskin-web.tar.gz
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: snakeskin-web
+      - name: Upload to the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view nightly >/dev/null 2>&1 ||
+            gh release create nightly --prerelease --title "Nightly web build" \
+              --notes "Daily web build of martynas23/cataclysm-snakeskin master."
+          gh release upload nightly snakeskin-web.tar.gz --clobber
